@@ -1,7 +1,9 @@
 # ADR-0002: Initial native backend strategy
 
-Status: **Proposed** (recommendation for review; not approved, not a
-permanent commitment).
+Status: **Deferred** (M0 audit correction, AUD-14/AUD-17). Strategy A
+remains the provisional candidate for the *first* native backend; final
+adoption is deferred to the M5 entry gate G4. Not a permanent commitment,
+and M5 may not start until G4 closes.
 
 ## Context
 
@@ -27,14 +29,19 @@ maintenance.
   (effectively a second, compiled interpreter), or emit machine code
   directly.
 
-## Decision (proposed)
+## Decision (deferred; provisional direction)
 
-Adopt **A** for the first native backend, implemented **after** the
-reference interpreter and conformance corpus are stable, and kept behind
-the ICIR backend interface so B or C can replace it without touching the
-frontend, HIR, Agent IR, or verifier. Generated Zig is an internal
-artifact, never a public interface. "Zig compiled it" is never treated as
-evidence of SAY-level correctness; the shared conformance corpus is.
+**Provisionally select A** for a first native-backend *trial* at M5,
+implemented only after the reference interpreter and conformance corpus
+are stable, and only once gate G4 (AUD-14) is closed: identifier
+mangling/reserved-name mapping, checked helpers valid in all optimization
+modes, sandboxed least-privilege compiler invocation, and an explicit
+call-depth enforcement strategy. Kept behind the ICIR backend interface so
+B or C can replace it without touching the frontend, HIR, Agent IR, or
+verifier. Generated Zig is an internal artifact, never a public interface.
+"Zig compiled it" is never treated as evidence of SAY-level correctness;
+the shared conformance corpus is. If G4 cannot be satisfied, this ADR must
+be revisited before M5 proceeds.
 
 ## Consequences
 
@@ -48,15 +55,19 @@ to preserve effect order, traps, and error mapping; runtime helpers for
 text/input/limits become a permanent-looking component that must be
 maintained for whichever backend survives.
 
-Explicitly not decided: that A is the long-term backend; how native
-execution enforces step/call-depth limits; any performance expectation.
+Explicitly not decided: that A is the long-term backend; any performance
+expectation. Logical limit *accounting* is decided (type-system §8);
+physical enforcement is part of G4.
 
 ## Unresolved questions
 
 - Generated-code structure: one file per program? inlining of runtime
-  helpers? deterministic output guarantees?
+  helpers? deterministic output guarantees? (Assigned: G4 spec, M5 entry.)
 - Compile-time budget for the backend on corpus-scale programs.
+  (Assigned: G5 cost model, before M6; measured at M5.)
 - Benchmark protocol (workloads, baselines — interpreter, hand-written
   Zig equivalent, C equivalent) before any optimization claims.
-- Exit-code and signal behavior mapping for native programs.
-- When, if ever, B becomes worth its cost; trigger criteria.
+  (Assigned: G5, before M6; first suite at M7.)
+- Exit-code and signal behavior mapping for native programs. (Assigned: M5.)
+- When, if ever, B becomes worth its cost; trigger criteria. (Assigned:
+  post-M5 review.)

@@ -1,13 +1,18 @@
 # ADR-0007: Optimization verification strategy
 
-Status: **Proposed**.
+Status: **Amended — policy accepted, implementation deferred** (M0,
+AUD-10). The verify/whitelist/report policy below is accepted; the
+optimizer itself remains identity until M6 behind gate G5.
 
 ## Context
 
-SAY aims at verifiable optimization: efficiency gains that cannot change
+SAY aims at verified optimization: efficiency gains that cannot change
 observable semantics (output, input consumption, trap occurrence/order,
-error kinds). The pipeline already has a verifier for ICIR invariants
-(overview §6) and an Intent Graph for dependency/effect analysis (§5).
+error kinds, logical resource accounting). From M4 the pipeline has a
+*structural* verifier for ICIR invariants (overview §6); structural
+verification alone does not prove semantic equivalence (AUD-10). Analysis
+annotations live on ICIR nodes (no standalone Intent Graph in v0.1,
+AUD-13).
 
 ## Problem
 
@@ -26,18 +31,26 @@ to the interpreter and native backend?
 - **No optimization ever.** Rejected: contradicts project goals; but the
   initial optimizer is the identity transform until semantics stabilize.
 - **Verify–transform–re-verify with a whitelist of transforms, effect-
-  order preservation, and an optimization report.**
+  order preservation, and an optimization report.** (Adopted as policy;
+  "verify" here means structural verification plus per-transform semantic
+  contracts and differential evidence.)
 
-## Decision (proposed)
+## Decision (amended policy, accepted)
 
 Adopt the fourth option:
 
 1. Nothing is optimized before the reference interpreter and conformance
    corpus are stable (ADR-0005).
 2. The optimizer starts as identity. Each later transform MUST: have a
-   stated semantics-preservation argument; be whitelisted individually;
-   respect effect/trap ordering (overview §7); run only on verified ICIR;
-   have its output re-verified; and appear in an optimization report.
+   stated preservation *contract* (preconditions and equivalence over
+   output, input, traps/order, non-termination, and logical resource
+   accounting); be whitelisted individually; respect effect/trap
+   ordering (overview §7); run only on structurally verified ICIR; have
+   its output structurally re-verified **and** pass differential tests
+   against the HIR interpreter; and appear in an optimization report.
+   Structural re-verification is necessary, never sufficient. A transform
+   whose preconditions fail is skipped; one whose output fails
+   re-verification fails compilation as an internal error.
 3. Candidate first transforms (only after stability): trapping-free
    constant folding, dead pure-operation elimination, literal-branch
    simplification. Each needs corpus + differential tests as specified in
@@ -47,22 +60,27 @@ Adopt the fourth option:
 
 ## Consequences
 
-- Optimization can never silently change what a program prints, reads, or
-  which trap fires — failures surface as verifier/internal errors during
-  development, not as wrong output in production.
+- The *goal* is that optimization cannot change what a program prints,
+  reads, or which trap fires. The mechanisms are transform contracts,
+  effect-order constraints, structural re-verification, and differential
+  testing — strong engineering evidence, honestly not a formal proof, and
+  never a blanket guarantee from re-verification alone.
 - The whitelist discipline slows optimization work; that is the point.
-- The Intent Graph earns its keep here: dependency/effect edges are the
-  evidence transforms consult (ADR-0004).
+- Dependency/effect annotations on ICIR nodes are the evidence transforms
+  consult; a standalone Intent Graph is introduced only if M6 shows node
+  annotations insufficient (ADR-0004).
 - Reports give agents and users an inspectable record of what was done to
   their program, supporting the agent-native goal.
 
 ## Unresolved questions
 
-- Which transform is first, and what differentialtesting harness
-  (interpreter vs. optimized) gates it.
+- Which transform is first, and what differential-testing harness
+  (interpreter vs. optimized) gates it. (Assigned: M6 entry, gate G5.)
 - Report format and its stability (it is not part of the Agent IR, §8.4
-  of the design doc).
+  of the design doc). (Assigned: G3/M6.)
 - Whether any transform may ever remove a *non-trapping* allocation whose
-  only observable effect is memory consumption under a limit (§7 of
-  overview) — needs a limits-policy decision.
-- Benchmark suite selection and publication discipline.
+  logical text-byte charge is observable under configured limits.
+  Logical accounting is settled (type-system §8); per-transform treatment
+  (synthetic charge vs. forbidden) is decided in each contract at M6.
+- Benchmark suite selection, cost model, and publication discipline.
+  (Assigned: G5 before M6; first suite M7.)

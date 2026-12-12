@@ -1,9 +1,12 @@
 # SAY Agent IR Design v0.1
 
-Status: **Proposed design**. The Agent IR is a core architectural
-requirement, but the concrete schema below is a proposal for review, not an
-approved or frozen public contract. Compatibility promises in §9 apply only
-once a version is declared stable by an ADR.
+Status: **Experimental design (M0)**. The JSON/structured-operation
+direction is the accepted candidate format, but the schema is **not frozen
+and not stable**: implementation is deferred behind the mandatory gates in
+§14 (AUD-06 schema, AUD-07 identifiers/merge, AUD-11 host protocol). No
+compatibility promise in §9 applies until those gates close and an ADR
+declares a version stable. Do not build external dependencies on `0.1`
+documents yet.
 
 ## 1. Purpose and boundary
 
@@ -14,9 +17,10 @@ generating human source text.
 
 Two representations must never be conflated:
 
-1. **Public Agent IR (this document)** — the stable external contract:
-   JSON documents with explicit version, operation ids, typed values,
-   references, and deterministic serialization. Agents read and write this.
+1. **Public Agent IR (this document)** — the intended external contract
+   (experimental until the §14 gates close): JSON documents with explicit
+   version, operation ids, typed values, references, and deterministic
+   serialization. Agents read and write this.
 2. **Internal Compiler IR (ICIR)** — the compiler's private CFG of
    operations (`docs/architecture/overview.md` §5). Agents never see it; it
    may change freely between versions.
@@ -133,9 +137,10 @@ smuggle a type the rules would not derive.
 
 #### 4.2.1 Integer literal encoding
 
-`value` is a string matching `-?(0|[1-9][0-9]*)`, within the signed 64-bit
-range. `-0` is rejected. This avoids JSON-number precision loss. Canonical
-output (§7) never emits underscores or leading zeros.
+`value` is a string matching `(0|-?[1-9][0-9]*)`, within the signed 64-bit
+range (`-0`, leading zeros, and `+` prefixes are rejected). This avoids
+JSON-number precision loss. Canonical output (§7) never emits underscores
+or leading zeros.
 
 #### 4.2.2 Operators
 
@@ -170,17 +175,13 @@ left-to-right everywhere, including call arguments.
 
 Each entry of the top-level `functions` array:
 
-```json
-{
-  "id": "fn-greet",
-  "name": "greet",
-  "params": [
-    { "symbol": "p-name", "name": "name", "type": "text" }
-  ],
-  "result_type": "text",
-  "body": [ ...statements... ]
-}
+```text
+{ "id": "fn-greet", "name": "greet",
+  "params": [ { "symbol": "p-name", "name": "name", "type": "text" } ],
+  "result_type": "text", "body": [ /* statement[] */ ] }
 ```
+
+(Schematic fragment; complete valid documents are in §11.)
 
 - `id` — unique function identifier (call target).
 - `name` — display/source name; MUST be a valid identifier, not a keyword,
@@ -309,9 +310,11 @@ core over Typed HIR construction; the observable rules must not diverge.)
 A host exposing the Agent IR logically offers: **validate** (document →
 diagnostics or HIR), **export** (HIR/program → canonical document),
 **run** (document + supplied input bytes + limits → execution result,
-§8.3), and **explain/report** (optimization report, §8.4). Wire bindings
-for these operations are future host design; this document fixes the
-document format and result shapes.
+§8.3), and **explain/report** (optimization report, §8.4). Wire bindings,
+permission levels (validate vs. run vs. compile), and atomic edit/patch
+semantics are **not defined yet** — that is the AUD-11 gate (§14), which
+must close before any public agent API is offered. This document fixes
+only the document format and result shapes, and only experimentally.
 
 ### 8.3 Error and result representation
 
@@ -322,7 +325,7 @@ human-readable `message`, `operation_id` and/or `span` when available):
 {
   "status": "diagnostics",
   "diagnostics": [
-    { "code": "AGENT-TYPE-002", "phase": "validate", "severity": "error",
+    { "code": "SAY-VAL-014", "phase": "validate", "severity": "error",
       "message": "set target 'count' is an immutable binding",
       "operation_id": "op-0009" }
   ]
@@ -360,7 +363,10 @@ Agent IR document.
 
 - `version` is `"major.minor"`. The schema is **closed** in v0.1:
   validators reject unknown fields, kinds, and operators, so unknown
-  content can never be silently ignored.
+  content can never be silently ignored. Until the §14 gates close,
+  `0.1` is experimental: there is no compatibility promise across minors,
+  and the version may be revised before any implementation milestone
+  consumes it.
 - While the version is `0.x`, minor versions MAY make breaking changes;
   each minor MUST be handled by updating the validator, and exporters
   always emit the current version.
@@ -693,3 +699,18 @@ representation above; §12 lists the coverage check used in review.
    are generated, but a strict consumer could require them).
 6. Streaming/partial documents for very large programs: out of scope until
    the size profile is proven too small.
+
+## 14. Mandatory deferred gates (M0 audit corrections)
+
+The Agent IR MUST NOT be frozen, declared stable, or implemented for
+external use until all of the following gates close. Internal design may
+proceed for M1–M2 planning, but M3 implementation is gated on G1–G3.
+
+| Gate | Audit item | Requirement | Due |
+|---|---|---|---|
+| G1 | AUD-06 | Publish a complete machine-readable schema (JSON Schema or equivalent field matrix): required/optional fields for every kind, types, nullability, closed field sets for function/parameter/span objects, numeric bounds for span fields, and literal-size measurement basis (decoded UTF-8 bytes). All snippets must be valid or marked as fragments. | Before M3 implementation |
+| G2 | AUD-07 | Decide identifier stability: valid caller ids are preserved through import/export (canonicalization normalizes formatting/key order only, never renumbers), and define the multi-document merge/re-id policy with explicit id mappings before merge tooling exists. | Before M3; merge policy before any merge feature |
+| G3 | AUD-11 | Define the host-operation contract: logical operations (§8.2) with concrete local bindings, permission levels for validate/run/compile, atomic edit semantics, the optimization-report schema (transform rationale and preconditions, not just kinds/sizes), and the trust boundary (documents are untrusted; execution receives only host-mediated I/O). | Before any public agent API; schema parts before M3 |
+
+Until G1–G3 close, this format remains **experimental**. The roadmap
+(`implementation-roadmap.md` M3) carries these gates as entry criteria.

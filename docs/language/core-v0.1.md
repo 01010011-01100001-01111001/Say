@@ -1,8 +1,10 @@
 # SAY Core Language Specification v0.1
 
-Status: **Proposed specification**. This document is a design proposal for
-review. It is not an approved or frozen language specification, and it does
-not describe an implemented compiler.
+Status: **M0 decision baseline**. The lexical, grammar, scope, integer, and
+resource-accounting rules needed for Milestones 1–2 were accepted in the M0
+audit corrections (`docs/architecture/audit-resolution-m0.md`). This is not a
+frozen language specification and does not describe an implemented compiler;
+changes after M0 require an ADR or a specification amendment.
 
 The key words **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are normative
 within this proposal.
@@ -41,37 +43,84 @@ promise that the feature will exist later.
 
 A SAY source file MUST be valid UTF-8. A single UTF-8 byte-order mark at the
 very beginning of the file MAY be present and is ignored by the lexer; source
-spans still refer to positions in the original input.
+spans still refer to byte positions in the original input, while line/column
+positions count logical source characters after the BOM starting at 1.
 
-Input bytes are divided into lines by `\n`. A `\r` immediately before `\n`
-is treated as part of the line ending and not as source content. A lone `\r`
-outside a text literal is a lexical error.
+A line terminator is LF (`\n`) or CRLF (`\r\n`); both produce the same
+`NEWLINE` token and the `\r` in CRLF is not source content. The final line
+MAY omit its terminator: the lexer then synthesizes one `NEWLINE` for it
+before EOF handling (§2.4). A lone CR outside a text literal or comment is a
+lexical error. Inside a text literal, a raw CR not followed by LF is an
+ordinary character; a CR immediately followed by LF terminates the line and
+therefore makes the literal unterminated.
 
 ### 2.2 Comments
 
 A `#` outside a text literal starts a comment that extends to, but does not
-include, the end of the line. Comments have no semantic effect.
+include, the line terminator or EOF. Comments have no semantic effect and
+produce no tokens. A comment may follow code on the same line (including
+after a block-header `:`) or occupy a line by itself (§2.4).
 
-### 2.3 Whitespace and indentation
+### 2.3 Whitespace between tokens
 
-Tabs MUST NOT be used for indentation. A tab in indentation is a lexical
-error.
+Within a code line, spaces and horizontal tabs between tokens are separators
+and are otherwise ignored. Tabs MUST NOT appear in the indentation prefix of
+a code line (§2.4); a tab is permitted inside a text literal and after the
+first token of a line. No other Unicode whitespace is a token separator: a
+character such as vertical tab, form feed, or non-breaking space outside a
+text literal or comment is a lexical error.
 
-Blank lines and comment-only lines do not affect block structure.
+### 2.4 Indentation algorithm (normative)
 
-Blocks are formed by indentation:
+The lexer maintains a stack of indentation widths, initially `[0]`, and
+processes physical lines in order. For each line it first determines whether
+the line is **blank** (empty, or only spaces/tabs before the terminator) or
+**comment-only** (only spaces/tabs, then `#` to end of line). Blank and
+comment-only lines produce no tokens, do not change the indentation stack,
+and do not satisfy a block expectation. Tabs on such lines are ignored
+because they contain no code tokens.
 
-- A block header ends with `:`. The following statement lines MUST be indented
-  more than the header.
-- All statements directly in a block MUST have exactly the same indentation.
-- A line indented less than the current block closes that block.
-- A dedent MUST land exactly on the indentation of an enclosing block;
-  otherwise it is a syntax error.
-- The indentation step does not have to be a fixed number of spaces, but all
-  sibling statements in a block must align exactly.
+For every remaining **code line**, let `indent` be the number of leading
+**space** characters before the first non-space character. If a tab occurs
+in that leading prefix, the lexer emits a lexical diagnostic and stops
+tokenizing (no token stream is produced). The lexer then applies:
+
+1. If `indent > stack.top()`: emit `INDENT`, push `indent`. This is a purely
+   lexical event; the parser later requires such an increase to follow a
+   block header (§4). The first code line needs no special case: an indented
+   first line emits `INDENT` and is rejected by the parser as an unexpected
+   indent at program level.
+2. If `indent < stack.top()`: emit one `DEDENT` per popped level while
+   `indent < stack.top()`. If after popping `indent != stack.top()`, emit a
+   lexical diagnostic for inconsistent dedent and stop tokenizing. If
+   `indent == stack.top()`, emit no `DEDENT`.
+3. If `indent == stack.top()`: emit no `INDENT`/`DEDENT`.
+
+It then emits the line’s tokens (comment stripped) followed by one `NEWLINE`.
+At EOF the lexer emits a synthesized `NEWLINE` only if the last code line
+had no terminator, then emits `DEDENT` for every stack level above `0`, then
+`EOF`. A file with no code lines yields only `EOF`.
+
+Consequences and errors:
+
+- A block header is a code line whose last token is `:`. The parser requires
+  the next token to be `NEWLINE INDENT`; a header followed by a dedent, EOF,
+  or another statement at the same/lesser indent is rejected as an **empty
+  block** (see test vector LEX-06).
+- All statements directly in a block therefore share one exact indentation;
+  the step width is not fixed, but siblings must align exactly, and every
+  dedent must land on a stack level.
+- `else` is parsed after the preceding block’s `DEDENT`s, at the `if`
+  statement’s own indentation.
+- Invalid indentation is a lexer diagnostic (`SAY-LEX-*`, overview §9); a
+  lexically well-formed but misplaced `INDENT`/`DEDENT` is a parser
+  diagnostic. Neither case may be silently repaired.
 
 Statements do not span multiple lines in v0.1. There are no line-continuation
-markers and no implicit expression continuation inside parentheses.
+markers and no implicit expression continuation inside parentheses: a
+`NEWLINE` token inside an expression (including inside `(...)` or a call)
+is a syntax error. Concrete tokenizations for every case above are given in
+`docs/architecture/lexer-parser-test-vectors.md`.
 
 ## 3. Lexical structure
 
@@ -213,16 +262,38 @@ call_expression    := IDENTIFIER "(" [ expression
                                       { "," expression } ] ")"
 ```
 
-Notes on the grammar:
+Deterministic parsing rules (normative; resolve AUD-03):
 
 - A `call_statement` is a call used as a statement. Any other expression used
   as a statement is a syntax error in v0.1.
 - Function definitions appear only at the top level of a program. Nested
   function definitions are not part of v0.1.
-- Because `not_expression` recurses before `comparison_expression`,
-  `not` binds less tightly than comparisons: `not x is less than y` means
-  `not (x is less than y)`. See the precedence table in §7.1.
+- **Identifier vs. call:** in a primary expression, an `IDENTIFIER`
+  immediately followed (as the next token on the same line) by `(` begins a
+  `call_expression`; otherwise it is a variable reference. There is no
+  function-value syntax, so this lookahead is unambiguous.
+- **Phrase operators use longest match:** after parsing the left additive
+  operand of a comparison, the parser MUST select the longest token sequence
+  that forms a valid `comparison_operator` (`is less than or equal to`
+  before `is less than`, and likewise for `greater`). Word operators are
+  token sequences; `isless` is one identifier, not an operator.
+- **Chained comparisons are rejected:** after one comparison, a following
+  `is` that would begin a second comparison at the same level is a syntax
+  error. Grouping requires parentheses, e.g. `(a is less than b) is equal
+  to true`.
+- **Negation:** because `not_expression` recurses before
+  `comparison_expression`, `not` binds less tightly than comparisons but
+  tighter than `and`/`or`: `not x is less than y` means
+  `not (x is less than y)`, while `not a and b` means `(not a) and b` and
+  `a and not b is less than c` means `a and (not (b < c))`. See §7.1.
+- **Equality phrases:** `is equal to` and `is not equal to` are single
+  comparison operators; the `not` inside the latter is part of the phrase,
+  not a separate negation.
 - `else` binds to the nearest preceding `if` at the same indentation.
+- In `repeat expr times:`, `times` is a reserved keyword token, never part
+  of `expr`; the count expression ends before it. Accepted/rejected
+  derivations for all of the above are in
+  `docs/architecture/lexer-parser-test-vectors.md` (GR-01…).
 
 ## 5. Names, scope, and binding
 
@@ -270,6 +341,43 @@ Scope is lexical and block-based:
   cannot access top-level (program-scope) variables, and they do not capture
   variables from any surrounding scope. This is a deliberate v0.1
   simplification.
+
+Sequential visibility is deliberate (resolves AUD-05). A reference before a
+shadowing declaration in the same block resolves to the **outer** binding;
+there is no temporal-dead-zone rule. For example:
+
+```text
+let x be 1
+if true:
+    say x
+    let x be 2
+    say x
+say x
+```
+
+Output:
+
+```text
+1
+2
+1
+```
+
+The first `say x` uses the outer `x` because the inner `x` is not yet
+visible; the second uses the inner `x`; after the block the outer `x` is
+visible again. Likewise, an initializer that uses its own name refers to the
+outer binding it shadows (in a nested scope):
+
+```text
+let x be 10
+if true:
+    let x be x + 1
+    say x
+```
+
+outputs `11`. Loop bodies get a fresh scope per iteration, so a `mutable`
+declared in a loop body is re-initialized every iteration and never persists
+to the next one.
 
 ### 5.4 Assignment
 
@@ -324,13 +432,25 @@ concatenates two `text` values (§7.4).
 
 - Division truncates toward zero: `-7 / 2` is `-3`.
 - Modulo takes the sign of the dividend: `-7 % 2` is `-1`, and `7 % -2` is `1`.
-  The identity `a == (a / b) * b + a % b` holds whenever both sides are
-  defined.
+  The identity `a == (a / b) * b + a % b` holds whenever the quotient is
+  defined (see the special case below).
 - Division or modulo by zero is a runtime error (`DivisionByZero`).
 - **Overflow traps.** Any arithmetic operation whose mathematical result is
-  outside the `integer` range is a runtime error (`IntegerOverflow`). This
-  includes `+`, `-`, `*`, unary `-` applied to the minimum value, and the
-  special division case minimum `/ -1`. SAY integers never wrap silently.
+  outside the `integer` range is a runtime error (`IntegerOverflow`). SAY
+  integers never wrap silently. Boundary behavior is normative:
+
+  | Operation | Result |
+  |---|---|
+  | `INT64_MAX + 1`, `INT64_MIN - 1` | `IntegerOverflow` |
+  | `INT64_MAX - -1` (i.e. subtraction crossing the maximum) | `IntegerOverflow` |
+  | `INT64_MIN * -1`, `INT64_MAX * 2`, `3037000500 * 3037000500` | `IntegerOverflow` |
+  | `-INT64_MIN` (unary negation) | `IntegerOverflow` |
+  | `INT64_MIN / -1` | `IntegerOverflow` (quotient `2^63` is unrepresentable) |
+  | `INT64_MIN % -1` | **`0`** — explicit special case (resolves AUD-04): the mathematical remainder is `0`; implementations MUST NOT materialize the overflowing quotient and MUST NOT trap for this case. |
+
+  `INT64_MIN` in source is written `-9223372036854775807 - 1` (§3.2). Test
+  fixtures INT-01… in `docs/architecture/lexer-parser-test-vectors.md` cover
+  every row.
 
 Unary `-` negates an `integer`. Unary `not` negates a `boolean`.
 
@@ -509,6 +629,31 @@ Input: `read text` reads one line from standard input:
 - There is no integer-input or text-to-number conversion in v0.1. Reading a
   line always produces `text`.
 
+Failure and limit precedence (resolves AUD-16; full model in
+`docs/architecture/type-system.md` §8) is deterministic:
+
+1. The `read text` node’s step charge comes first (§12.2); if the step
+   budget is exhausted, no input is consumed.
+2. The host checks the whole next line against the input-byte budget
+   *before* consuming, decoding, or allocating it. If the line (including
+   its terminator bytes; a final unterminated line counts all its bytes)
+   would exceed the budget, execution stops with `limit_exceeded`
+   (`input_bytes`) and no part of the line is returned.
+3. Otherwise the line is consumed and validated as UTF-8. Invalid input is
+   `InvalidInputEncoding` (its bytes have been counted) and takes
+   precedence over the text-allocation check.
+4. A valid line whose stripped text would exceed the text-byte budget
+   stops with `limit_exceeded` (`text_bytes`); the input stays consumed.
+
+For output in a captured/bounded host, the whole rendered `say` (value plus
+newline) is checked against the output-byte budget before anything is
+written: exceeding it stops with `limit_exceeded` (`output_bytes`) and
+writes none of that `say`. In streaming mode a host write failure is
+`OutputFailure` and execution stops; bytes the host already accepted are
+not retracted. A physical host allocation failure is reported as
+`limit_exceeded` (`text_bytes`) when it occurs inside the bounded
+interpreter’s accounting, never as a crash.
+
 What has already been written to standard output is never rolled back,
 including when a runtime error occurs later. Input already consumed is
 likewise not restored.
@@ -520,9 +665,10 @@ running. Implementations MUST report them as diagnostics with source
 spans (see `docs/architecture/overview.md`):
 
 - lexical errors: invalid UTF-8, invalid characters, malformed literals,
-  bad escapes, tabs in indentation;
-- syntax errors: malformed statements or expressions, bad dedents, chained
-  comparisons, expression used as a statement;
+  bad escapes, tabs in indentation, inconsistent dedent (§2.4);
+- syntax errors: malformed statements or expressions, misplaced
+  `INDENT`/`DEDENT` (including empty blocks), chained comparisons,
+  expression used as a statement;
 - duplicate function definitions or duplicate parameters;
 - redeclaration in the same scope; a variable named like a function;
 - use of an undeclared variable or function;
@@ -561,13 +707,21 @@ not on the program's semantics.
 
 ### 12.2 Resource limits
 
-Step limits, call-depth limits, input-size limits, and memory limits are
-**host policies**, not part of the language semantics. A host MUST state the
-limits it applies; a bounded execution environment (such as the reference
-interpreter used by agents) MUST impose finite limits and report exhaustion
-as a *limit exceeded* host result distinct from the runtime errors of
-§12.1. Unbounded native execution is possible in principle: a `while` loop
-may run forever, and unbounded recursion may exceed any physical stack. SAY
+Limit *values* are host policies, but limit *accounting* is normative
+(resolves AUD-09): the logical step, call-depth, input-byte, text-byte,
+and output-byte counters — and the exact point at which each is charged —
+are defined in `docs/architecture/type-system.md` §8. Given the same
+logical limits, every conforming bounded execution (reference interpreter
+or a limit-enforcing native binary) MUST reach the same `limit_exceeded`
+kind at the same logical point. A host MUST state the limits it applies; a
+bounded execution environment (such as the reference interpreter used by
+agents) MUST impose finite limits and report exhaustion as a *limit
+exceeded* host result distinct from the runtime errors of §12.1. Physical
+resource consumption (bytes allocated, stack depth, wall time) MAY differ
+between backends and is never claimed to be identical. An unbounded host
+MAY apply no limits, in which case logical accounting is unobservable.
+Unbounded native execution is possible in principle: a `while` loop may
+run forever, and unbounded recursion may exceed any physical stack. SAY
 v0.1 therefore does NOT guarantee termination of arbitrary programs.
 
 ### 12.3 Termination

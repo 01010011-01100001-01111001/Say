@@ -1,10 +1,12 @@
 # SAY Execution Flows v0.1
 
-Status: **Proposed**. This document shows how human-written source and
+Status: **M0 decision baseline** for the v0.1 reference-interpreter flows
+(resolves AUD-08). This document shows how human-written source and
 agent-supplied Agent IR documents execute through one shared pipeline, and
 how results return to each caller. Architecture contracts are in
 `docs/architecture/overview.md`; the document format is in
-`docs/agent-ir/design-v0.1.md`.
+`docs/agent-ir/design-v0.1.md`. The native/ICIR path described as future
+work is deferred to M4/M5 gates.
 
 ## 1. Human flow
 
@@ -16,14 +18,13 @@ how results return to each caller. Architecture contracts are in
 typed HIR ◄── semantic analysis (resolve, type-check, effects) ◄───────┘
     │
     ▼
-lower to ICIR ──► verify ──► intent graph ──► optimize (identity in v0.1)
-    │                                                    │
-    └──────────────────────┬─────────────────────────────┘
-                           ▼
-              backend: interpreter (v0.1) / native (later)
-                           │
-                           ▼
-              execution result ──► human-readable rendering
+reference interpreter over Typed HIR (v0.1; independent of optimizer)
+    │
+    ▼
+execution result ──► human-readable rendering
+
+(future M4+: HIR ──lower──► ICIR for the native backend, compared
+ against this interpreter; no optimizer runs in v0.1)
 ```
 
 ## 2. Agent flow
@@ -55,7 +56,7 @@ Both flows converge at **Typed HIR**:
 | Input | UTF-8 source bytes + `source_id` | JSON bytes (strict parse) |
 | First failing stage reports | Lexer/parser diagnostics with spans | Validator diagnostics with `operation_id` and/or spans |
 | Semantic rules | Core spec §11 (via semantic analysis) | Identical rules (validator §8) |
-| After convergence | \multicolumn{2}{c}{Lowering → verification → intent graph → optimization → backend → execution} |
+| After convergence | Reference interpreter over Typed HIR → execution (v0.1). Future native path: ICIR lowering → structural verification → backend, compared against the interpreter. |
 
 Convergence is testable: for every program in the conformance corpus, the
 source-derived HIR and the Agent-IR-derived HIR MUST be equivalent, and
@@ -65,17 +66,19 @@ error kind). Export followed by import MUST round-trip canonical documents
 
 ## 4. Execution, backends, and I/O
 
-From verified, optimized ICIR (or HIR, pending ADR-0005) the selected
-backend executes:
+In v0.1 both flows execute on the **reference interpreter over Typed
+HIR** (ADR-0005, as amended at M0):
 
-- **Reference interpreter (v0.1 default).** Runs in-process with host I/O
+- **Reference interpreter (v0.1).** Runs in-process with host I/O
   interfaces: input lines are supplied by the host, output is written to a
   host sink. This is what makes agent runs bounded and capturable, and
   what tests use. Finite step/call-depth/input/output/allocation limits
-  are enforced (type-system §8).
-- **Native backend (later, ADR-0002).** Produces an executable; the
-  program’s `say`/`read text` use the process’s real stdout/stdin. Limits
-  are host policy there.
+  are enforced under the normative logical accounting model (type-system
+  §8). It executes HIR directly and is independent of any optimizer.
+- **Native backend (future, M4/M5, ADR-0002).** Will execute a lowering of
+  the same HIR via ICIR and must match this interpreter on the conformance
+  corpus. Logical limit accounting must match when limits are enforced;
+  physical resource use may differ.
 
 There is no stage at which an LLM or external AI service participates.
 
@@ -115,11 +118,14 @@ Internally one result shape, adapted per caller:
 
 ### 5.3 Optimization reports
 
-When optimization runs (identity in v0.1, whitelisted transforms later),
-the compilation returns a report beside the execution result: transforms
-applied, verification status, graph sizes before/after. Humans may see a
-summary; agents receive it as JSON (§8.4 of the design doc). Reports are
-outputs only — never inputs, and not part of the Agent IR document.
+No optimization runs in v0.1. When whitelisted transforms arrive (M6),
+the compilation will return a report beside the execution result:
+transforms applied with their contracts, structural re-verification
+status, and graph sizes before/after. Humans may see a summary; agents
+receive it as JSON (§8.4 of the design doc). Reports are outputs only —
+never inputs, and not part of the Agent IR document. Structural
+re-verification is not semantic evidence; transform contracts plus
+differential tests against the HIR interpreter are (overview §6).
 
 ## 6. Failure behaviour by stage
 
@@ -127,8 +133,8 @@ outputs only — never inputs, and not part of the Agent IR document.
 |---|---|
 | Lexer / parser / validator | Diagnostics only; nothing executes; no input consumed. |
 | Semantic analysis | Diagnostics only; nothing executes. |
-| Verification (first pass) | Internal error for compiler-produced graphs (a bug); diagnostics are impossible here if earlier stages are correct. |
-| Optimization | Transform rejected or re-verification fails ⇒ internal error; user code is never silently run unoptimized-or-optimized at random — the fallback policy (fail compilation) is the safe default until experience says otherwise. |
+| Structural verification (future ICIR path, M4+) | Internal error for compiler-produced graphs (a bug); users cannot supply ICIR, so this is never a user diagnostic. |
+| Optimization (future, M6+) | Preconditions unmet ⇒ transform skipped (normal). Applied transform failing structural re-verification ⇒ internal error and compilation fails; never silently fall back to questionable output. |
 | Execution | Runtime error or limit: execution stops at once; output already emitted stands; host releases all execution memory (arena) on every path. |
 
 ## 7. Worked trace (both doors, same program)
@@ -139,12 +145,13 @@ design doc):
 1. Validator parses JSON, checks sizes/ids, resolves `fn-000001`, type-
    checks `greet`, recomputes `result_type`s.
 2. Builds Typed HIR identical (modulo ids/spans) to the source-derived HIR.
-3. Lowers to ICIR: call `greet` → compare text → conditional return →
-   print; verifies; intent graph notes the `write_output` effect.
-4. Optimizer: identity. Report: `transforms: []`, `verified: true`.
-5. Interpreter runs with supplied input (none needed), captured output
-   `Hello, World\n`, status `ok`.
-6. Agent receives `{status: "ok", output: "Hello, World\n", ...}` plus
-   the report. Running the `.say` original through the human flow yields
-   the same output and semantics, with a span-bearing diagnostic surface
-   instead of operation ids.
+3. The reference interpreter executes the HIR directly (call `greet` →
+   compare text → conditional return → print), independent of any
+   optimizer; no ICIR exists in this flow until M4.
+4. Interpreter runs with supplied input (none needed), captured output
+   `Hello, World\n`, status `ok`, under the logical accounting model
+   (type-system §8).
+5. Agent receives `{status: "ok", output: "Hello, World\n", ...}`.
+   Running the `.say` original through the human flow yields the same
+   output and semantics, with a span-bearing diagnostic surface instead
+   of operation ids.

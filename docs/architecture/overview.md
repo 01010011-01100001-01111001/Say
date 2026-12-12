@@ -1,17 +1,15 @@
 # SAY Compiler Architecture Overview v0.1
 
-Status: **Proposed architecture**. Except for the pre-existing project
-direction "the SAY compiler is implemented in Zig with the pinned 0.17.1
-toolchain," the design in this document is a proposal for review, not an
-approved or frozen architecture. Architecture Decision Records (ADRs) in
-`docs/architecture/decisions/` record the status of each major choice.
+Status: **M0 decision baseline** (resolves AUD-01, AUD-08, AUD-10, AUD-12,
+AUD-13). The HIR-first interpreter architecture and verification policy
+below are the decisions recorded in the ADRs; the Agent IR schema freeze,
+native backend, and optimizer remain behind their milestone gates. This
+document is not a frozen architecture. ADR statuses in
+`docs/architecture/decisions/` are authoritative per-decision.
 
-Repository state note: this proposal was drafted on the
-`docs/architecture-v0.1` branch, which is based on `main` at the initial
-commit (README and LICENSE only). The Zig project bootstrap exists as a
-separate, unmerged pull request on the organization repository. References
-to `build.zig`, `src/`, and the local `say` executable describe that
-bootstrap once merged, not files present on this documentation branch.
+Repository state: the Zig bootstrap and the initial architecture documents
+have merged to `main`; the compiler itself remains unimplemented beyond
+the bootstrap executable.
 
 ## 1. Architectural principles
 
@@ -22,10 +20,13 @@ bootstrap once merged, not files present on this documentation branch.
 2. **The reference interpreter is the semantic oracle.** Until a native
    backend demonstrably matches it on the conformance corpus, the
    interpreter defines what programs mean (ADR-0005).
-3. **Verification before optimization.** No optimization runs on a graph
-   that has not been verified, and optimized output is re-verified.
-   Optimizers may only apply transforms whose correctness argument is
-   stated and checkable (ADR-0007).
+3. **Verification before optimization.** Once ICIR exists (M4), no
+   optimization runs on a graph that has not passed *structural*
+   verification, and optimized output is re-verified structurally.
+   Structural verification checks graph well-formedness; it does **not**
+   by itself prove semantic equivalence — each transform additionally
+   needs a stated preservation contract and differential/conformance
+   evidence (ADR-0007, §6 below).
 4. **No AI at runtime.** Agents may construct or inspect programs through
    the Agent IR, but executing a SAY program never calls an LLM or any
    external AI service.
@@ -47,34 +48,29 @@ HUMAN FLOW
     tokens ──► Parser ──► AST (untyped, spanned)
                               │
 AGENT FLOW                        │  Semantic analysis
-  Agent IR (JSON)                 ▼
+  Agent IR (JSON, experimental)   ▼
       │  Validator            Typed HIR (structured, typed, resolved)
       └──────────┬──────────────────┘
                  ▼
-        Lowering to Internal Compiler IR (CFG of operations)
+        Reference interpreter over Typed HIR (v0.1, M2)
+        — independent of any optimizer —
                  │
                  ▼
-        Verifier ──fail──► diagnostics, stop
-                 │ pass
-                 ▼
-        Intent Graph (derived analysis view)
-                 │
-                 ▼
-        Optimization planning / transforms (initially identity)
-                 │
-                 ▼
-        Verifier again ──fail──► internal error (must not happen)
-                 │
-                 ▼
-        Backend: reference interpreter  |  native (generated Zig, later)
-                 │
-                 ▼
-        Execution result + diagnostics / optimization report
+        Execution result + diagnostics
+
+FUTURE (M4+) — only when a native backend is built:
+  Typed HIR ──lower──► ICIR ──structural verify──► optimizer (M6)
+                          │                          │
+                          └──── native backend ◄─────┘
+                          compared against the HIR interpreter
+                          on the conformance corpus
 ```
 
-The sole convergence point is **Typed HIR**. Both front doors produce it;
-everything downstream is shared. The Agent IR is exported from Typed HIR
-for inspection; it is never required to mirror the internal graph
+The sole convergence point is **Typed HIR** (resolves AUD-08). Both front
+doors produce it. In v0.1 the reference interpreter executes Typed HIR
+directly and remains independent of optimization; ICIR is introduced at
+M4 solely as the native backend’s input. The Agent IR is exported from
+Typed HIR for inspection; it is never required to mirror ICIR
 (`docs/agent-ir/design-v0.1.md`).
 
 ## 3. Component contracts
@@ -85,11 +81,11 @@ for inspection; it is never required to mirror the internal graph
 | Parser | Token stream | AST | Syntax errors only. Multi-word phrases are normalized to operator enums here. |
 | Semantic analysis | AST + all function signatures | Typed HIR | Name resolution, scope/mutability, exact type checking, return completeness, loop context (§11 of core spec). Produces diagnostics; on any error diagnostic there is no HIR. |
 | Agent IR validator | JSON document (bytes) | Typed HIR — or diagnostics | Schema, limits, reference, type, scope, and construct rules identical to semantic analysis, enforced on the document. See Agent IR design. |
-| Lowering | Typed HIR | Internal Compiler IR (ICIR) | Structured control becomes basic blocks; expressions become operations with explicit operands. Source spans carried in a side table. |
-| Verifier | ICIR (+ HIR invariants) | Pass/fail + diagnostics | Structural and semantic invariants (§6). Runs before optimization and on optimized output. |
-| Intent Graph builder | Verified ICIR | Intent Graph (derived) | Index of operations with data/control/effect edges and intent annotations (§5). Rebuilt, never trusted as input. |
-| Optimizer | Verified ICIR + Intent Graph | Optimized ICIR + report | Initially identity. Later only §7 transforms, each re-verified. |
-| Backend | Optimized ICIR | Executable behavior | Interpreter executes ICIR directly (or HIR, see ADR-0005 note); native backend compiles ICIR (§8). |
+| Reference interpreter | Typed HIR | Execution result | v0.1 backend (M2). Executes HIR directly; independent of ICIR and optimizer (ADR-0005). Enforces logical resource accounting (type-system §8). |
+| Lowering (future, M4) | Typed HIR | Internal Compiler IR (ICIR) | Structured control becomes basic blocks; expressions become operations with explicit operands. Source spans carried in a side table. Not built before M4. |
+| Structural verifier (future, M4) | ICIR (+ HIR invariants) | Pass/fail + diagnostics | Graph invariants only (§6). Runs before optimization and on optimized output. Does not by itself prove semantic equivalence. |
+| Optimizer (future, M6) | Structurally verified ICIR | Optimized ICIR + report | Identity until M6. Later only §7 transforms under per-transform contracts, each structurally re-verified and differentially tested. |
+| Native backend (future, M5) | ICIR | Native executable | Compiles ICIR (§8); must match the HIR interpreter on the conformance corpus. |
 | Runtime services | Backend calls | Checked arithmetic, text concat, line input with UTF-8 validation, output, resource accounting | Shared semantics even if implemented per-backend; conformance-tested. |
 | Diagnostics | All phases | Structured diagnostic records | §9. Rendered differently for humans vs. agents; same codes. |
 
@@ -105,7 +101,7 @@ for inspection; it is never required to mirror the internal graph
   `docs/language/core-v0.1.md`. AST nodes carry spans but no types and no
   resolved symbols. The AST is an internal detail, not a public interface.
 
-## 5. Typed HIR and the Intent Graph
+## 5. Typed HIR, ICIR, and the deferred Intent Graph
 
 **Typed HIR** is structured like the source — blocks, `if`/`while`/`repeat`,
 functions — but with every symbol resolved to a unique binding id, every
@@ -123,21 +119,31 @@ operations, with explicit effect annotations on operations such as
 ICIR is where residuals like "is this `and` short-circuiting?" become
 explicit blocks.
 
-**Intent Graph** is a *derived* analysis view over verified ICIR: one node
-per operation (or per region, for control constructs), with typed edges for
-data dependence, control dependence, effect ordering, and source intent
-(the user's construct that produced the operation, via the span side
-table). Its consumers are the verifier (effect consistency), the optimizer
-(dependency-safe transform planning), optimization reports, and future
-agent-facing explanations. It is always rebuildable from ICIR and is never
-a persisted source of truth, never an input format, and never codegenned
-directly in v0.1. This separation is deliberate: the public Agent IR is a
-stable external contract, the Intent Graph is a private, disposable
-analysis artifact (ADR-0004).
+**Intent Graph — deferred (resolves AUD-13).** No standalone Intent Graph
+is built in v0.1. Earlier drafts described a derived graph view over ICIR
+(data/control/effect edges) for the verifier and optimizer, but no v0.1
+consumer concretely requires it: the reference interpreter executes HIR,
+and ICIR does not exist until M4. Analysis annotations (effects, source
+intent) will live on HIR/ICIR nodes directly. A separate Intent Graph may
+be introduced at M6 only if optimization work demonstrates a concrete need
+that node annotations cannot meet; if introduced it remains a private,
+rebuildable view — never a persisted source of truth, never an input
+format, and never codegenned directly.
 
-## 6. Verification
+## 6. Verification: structural vs. semantic (resolves AUD-10)
 
-The verifier checks, on ICIR (and rebuilds these from HIR invariants):
+Two different obligations must not be conflated:
+
+- **Structural verification** (ICIR, from M4): the graph is well-formed
+  per the invariants below. Necessary before optimization; never
+  sufficient evidence that a transform preserves semantics.
+- **Semantic conformance** (all milestones): behavior is checked against
+  the specification and the reference interpreter — golden corpus,
+  differential interpreter-vs-backend/optimizer runs, and per-transform
+  preservation contracts (ADR-0007). This is the evidence that execution
+  behavior is preserved.
+
+The structural verifier checks, on ICIR (and rebuilds these from HIR invariants):
 
 1. Every value is defined exactly once before use on every path
    (dominance), and all block merges agree on types.
@@ -155,10 +161,14 @@ The verifier checks, on ICIR (and rebuilds these from HIR invariants):
 6. Source spans are present for every operation that can produce a
    diagnostic.
 
-Verification failure on user input is reported as diagnostics. Verification
-failure on optimizer output is an internal compiler error: it must be
-impossible for a verified transform to produce it, and hitting it is a bug
-to fix, not a result to ship.
+Because ICIR is only ever compiler-generated (users cannot supply it), a
+first-pass structural failure is an internal compiler error, not a user
+diagnostic. A transform whose preconditions do not hold is simply **not
+applied** (normal planning, not an error); a transform that is applied but
+produces output failing structural re-verification is an internal compiler
+error and compilation fails rather than running questionable output. Passing
+structural re-verification alone never licenses a transform: the semantic
+evidence of §7/ADR-0007 is additionally required.
 
 ## 7. Effect tracking and optimization policy
 
@@ -179,10 +189,21 @@ Optimization policy for v0.1 and the first milestones:
   operations relative to each other or to trapping operations whose error
   would become observable at a different point; MUST NOT change overflow
   or division-by-zero behavior; and MUST NOT speculate a trapping operation
-  onto a path where it would not have executed.
-- Every applied transform is recorded in an optimization report and the
-  result is re-verified (§6). "Faster" is not an argument; semantics
-  preservation is.
+  onto a path where it would not have executed. In limit-enforcing modes,
+  a transform MUST NOT change the logical resource accounting of
+  type-system §8 either: eliminating a computation whose logical
+  step/text charges are observable under the configured limits requires
+  charging them synthetically or is forbidden — this is decided per
+  transform in its contract, not assumed.
+- A call is never a "pure operation" unless an effect summary proves it
+  cannot read, write, trap, allocate observable text, or diverge.
+- Every applied transform is recorded in an optimization report, its
+  output is structurally re-verified (§6), **and** it carries a stated
+  preservation contract backed by differential tests against the HIR
+  interpreter. Structural re-verification alone is not semantic evidence.
+  "Faster" is not an argument; semantics preservation is. A transform
+  whose preconditions fail is skipped; one whose output fails
+  re-verification fails compilation as an internal error.
 
 ## 8. Native compilation strategy
 
@@ -198,14 +219,17 @@ reference interpreter exists (detail and status in ADR-0002):
 | Maintenance | Tracks pinned Zig only; generated code is an internal detail | Tracks LLVM churn; large test surface | C string/memory safety burden forever; VM is a second interpreter to maintain |
 | Cost to first native binary | Lowest | Highest by far | Medium |
 
-**Recommendation (proposed, ADR-0002):** adopt **A** for the first native
-backend, behind the same ICIR interface as the interpreter, once the
-interpreter and conformance corpus are stable. Generated Zig source is an
-internal artifact — never a user-facing interface and never a correctness
+**Provisional recommendation (ADR-0002, deferred to the M5 gate):** try
+**A** for the first native backend, behind an ICIR backend interface, once
+the interpreter and conformance corpus are stable. Generated Zig source is
+an internal artifact — never a user-facing interface and never a correctness
 argument ("Zig compiled it" proves nothing about SAY semantics; the
 conformance corpus does). The backend boundary MUST be drawn so B or C can
 replace A without touching the frontend, HIR, or Agent IR. This is
-explicitly **not** a permanent commitment.
+explicitly **not** a permanent commitment, and M5 may not start until the
+AUD-14 safety/isolation requirements (identifier mangling, checked helpers
+in optimized modes, sandboxed compiler invocation, explicit call-depth
+strategy) and AUD-17 cost/benchmark gates are specified (ADR-0002).
 
 ## 9. Diagnostics, results, and reports
 
@@ -213,7 +237,7 @@ Every phase emits structured diagnostics:
 
 ```json
 {
-  "code": "SAY-TYPE-001",
+  "code": "SAY-SEM-014",
   "phase": "semantic",
   "severity": "error",
   "message": "cannot assign text to integer binding 'count'",
@@ -225,10 +249,31 @@ Every phase emits structured diagnostics:
 }
 ```
 
-(`operation_id` is present when the diagnostic originates from Agent IR or
-lowered operations; phases and codes are stable identifiers, messages are
-for humans. The concrete code catalogue is an implementation milestone,
-not fixed by this document.)
+Initial diagnostic taxonomy (resolves AUD-12; the per-code catalogue is
+drafted at M1 and frozen with each format version, not deferred to M7):
+
+| Phase | Code prefix | Emitted by |
+|---|---|---|
+| `lex` | `SAY-LEX-###` | Lexer (§4) |
+| `parse` | `SAY-PARSE-###` | Parser |
+| `semantic` | `SAY-SEM-###` | Semantic analysis |
+| `validate` | `SAY-VAL-###` | Agent IR validator |
+| `lower` | `SAY-LOW-###` | HIR→ICIR lowering (M4) |
+| `verify` | `SAY-VER-###` | Structural verifier (M4) |
+| `optimize` | `SAY-OPT-###` | Optimizer (M6) |
+| `run` | `SAY-RUN-###` | Runtime errors / limits |
+| `host` | `SAY-HOST-###` | Host I/O and environment failures |
+
+Rules: `severity` is `"error"` for every v0.1 diagnostic (warnings are not
+defined yet). Codes are stable identifiers, allocated uniquely within a
+phase and never reused for a different meaning; `message` is for humans
+and may change. `operation_id` is present when the diagnostic originates
+from Agent IR or lowered operations. Ordering is deterministic: by phase
+in the table’s order, then by span (`source_id`, `byte_offset`,
+`byte_end`), then by `operation_id`, then by `code`, then by `message`.
+Validator diagnostics without spans order by document traversal
+(functions in array order, each body in pre-order, then entry in
+pre-order), then the same tie-breaks.
 
 Execution returns one structured result to its caller: completed, stopped,
 runtime error (kind + span/operation), or resource limit — see
@@ -268,14 +313,14 @@ at runtime.
 
 ## 12. Open questions
 
-1. Does the interpreter execute Typed HIR directly (simpler, structured,
-   arguably its own backend) or ICIR (maximally shared with the native
-   backend)? ADR-0005 proposes HIR-first with ICIR after stabilization;
-   the conformance corpus must pass either way.
-2. Concrete diagnostic code catalogue and severity policy (warnings?).
+1. ~~HIR vs. ICIR interpreter~~ Resolved at M0 (AUD-08): the reference
+   interpreter executes Typed HIR; ICIR arrives at M4 for the native path.
+2. ~~Diagnostic taxonomy~~ Resolved at M0 (AUD-12, §9): phases, code
+   format, severity, ordering. The per-code catalogue is drafted at M1.
 3. Where function effect summaries live in HIR vs. ICIR after recursion
-   fixpoints.
+   fixpoints (M4, with ICIR lowering).
 4. CLI shape: subcommands, exit-code mapping, and how (or whether) humans
-   invoke Agent IR import/export.
+   invoke Agent IR import/export (M7).
 5. Native backend: generated-code structure, runtime helper ownership, and
-   how call-depth/step limits are enforced natively (ADR-0002).
+   how call-depth/step limits are enforced natively (M5 gate, AUD-14,
+   ADR-0002). Logical accounting itself is settled (type-system §8).

@@ -1,8 +1,9 @@
 # SAY Type System and Memory Model v0.1
 
-Status: **Proposed design**. This document specifies the initial type system
-and memory semantics proposed for SAY v0.1. It is not an approved or frozen
-design. It assumes the language surface of `docs/language/core-v0.1.md`.
+Status: **M0 decision baseline** for the reference-interpreter scope (see
+`audit-resolution-m0.md`). It assumes the language surface of
+`docs/language/core-v0.1.md`. Native-backend memory strategy remains
+deferred to the M5 gate (ADR-0006).
 
 The key words **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are normative
 within this proposal.
@@ -37,9 +38,14 @@ Alternatives considered:
 
 Rules:
 
-- Integer literals are range-checked at compile time (§3.2 of the core spec).
+- Integer literals are range-checked at compile time (core spec §3.2).
 - All arithmetic is checked: overflow is `IntegerOverflow`, never wrapping.
 - Division truncates toward zero; modulo follows the dividend's sign.
+- Boundary cases are normative (core spec §7.2, resolves AUD-04):
+  `INT64_MIN / -1` and unary `-INT64_MIN` trap with `IntegerOverflow`;
+  `INT64_MIN % -1` is **`0`** by explicit special case — the overflowing
+  quotient is never materialized. Addition, subtraction, and multiplication
+  trap exactly when the mathematical result leaves the signed 64-bit range.
 - There are no implicit conversions between integer widths — there is
   only one width in v0.1.
 
@@ -194,9 +200,14 @@ The reference interpreter:
 - SHOULD use a per-execution arena so that all text allocated during one run
   is released together on completion or error (no leaks between runs, simple
   cleanup on every exit path);
-- MUST enforce configurable limits on steps, call depth, input bytes, and —
-  recommended — total allocated text bytes (§8);
-- MAY share immutable literal text; MUST NOT mutate shared text.
+- MUST enforce configurable limits on steps, call depth, input bytes, and
+  total *logically allocated* text bytes (§8) — logical accounting is
+  independent of whether this arena shares or copies text physically;
+- MAY share immutable literal text; MUST NOT mutate shared text;
+- MUST NOT let SAY recursion depth translate into unbounded host-stack
+  recursion: the evaluator either uses explicit frames or enforces a
+  measured safe depth, and the configured call-depth limit must be
+  reachable and testable without crashing the host process (AUD-15).
 
 Known limitation, stated plainly: an arena never frees individual values, so
 a long-running or heavily concatenating program can grow memory without
@@ -241,26 +252,115 @@ programs.
 
 ## 8. Resource limits
 
-Resource limits are host policy, not language semantics. The reference
-interpreter and any agent-facing execution MUST apply finite limits; a
-native CLI MAY apply none by default but MUST document its behavior. The
-*mechanism* (each limit below produces a host `limit_exceeded` result
-carrying a limit kind, distinct from language runtime errors) is part of
-this proposal; the *numbers* are not language constants and are tracked
-as an open question (§10).
+Limit *values* are host configuration. Limit *accounting* below is
+normative logical semantics (resolves AUD-09): given identical limit
+values, every conforming bounded execution MUST produce the same
+`limit_exceeded` kind at the same logical point, regardless of physical
+implementation. `limit_exceeded` is a host execution status distinct from
+language runtime errors (core spec §12.3), carrying a `limit_kind` of
+`steps`, `call_depth`, `input_bytes`, `text_bytes`, or `output_bytes`.
+A limit is exceeded only when a charge would make a counter **greater
+than** its limit; reaching a limit exactly is allowed. Every charge is
+checked *before* the event it pays for takes its observable effect, so an
+exhausted budget prevents that event (no input consumed, no output
+written, no call entered) — except that operands of an expression have
+already been evaluated when its own result-level charges (text
+allocation, output) are checked, per the ordering below.
 
-| Limit | Result on exhaustion | Applies to |
-|---|---|---|
-| Execution steps (statements + calls, host-defined accounting) | `limit_exceeded` (steps) | interpreter, agent execution |
-| Call depth | `limit_exceeded` (call depth) | interpreter, agent execution; native TBD |
-| Input bytes read | host `limit_exceeded` result | all hosts reading input |
-| Total text allocated | host `limit_exceeded` result | interpreter, agent execution |
-| Output bytes written | host `limit_exceeded` result (captured mode) or `OutputFailure` (streaming write failure) | agent execution (capture buffers) |
+### 8.1 Logical steps
 
-\* `limit_exceeded` is a distinct host execution status, not a language
-runtime-error kind (core spec §12.3). The exact thresholds are fixed
-before the interpreter milestone; `OutputFailure` covers genuine write
-failures of streaming output.
+One step is charged for each of:
+
+- **Each statement execution**, charged when the statement begins:
+  `let`, `mutable`, `set`, `say`, `expression_statement`, `return`,
+  `stop`, `break`, `continue`, `if`, `while`, `repeat` (control
+  statements charge once on entry).
+- **Each expression node evaluated**, charged in pre-order — an operator
+  node is charged before its operands: literals, variables, `binary`,
+  `unary`, `read_text`, and `call` each cost 1. Parentheses cost 0.
+  Short-circuited operands are not evaluated and not charged.
+- **Each loop iteration**, charged once before the iteration’s body:
+  for `while`, after a condition check that returned `true` (the final
+  `false` check charges only its condition nodes); for `repeat`, once per
+  executed iteration (zero iterations charge none).
+- **Each function invocation**, charged once after the call node and its
+  argument nodes, before the callee body runs. This charge is checked
+  before the call-depth check.
+- `while` conditions are charged as expression nodes on *every* check,
+  including the final failing check. The `repeat` count expression is
+  charged once; the count is not re-evaluated. Function definitions cost
+  0. Program start/end cost 0.
+
+Call depth is the number of active user-function activations (entry code
+is depth 0); every activation counts, including tail-position calls — a
+tail call is not free in the logical model.
+
+### 8.2 Input, text, and output bytes
+
+- **Input bytes** count every physical byte of each consumed line,
+  including its terminator (`\n`, or `\r\n` counting both bytes); a final
+  unterminated line counts all its bytes, and EOF with no bytes counts 0.
+  The whole next line is measured *before* consumption: if it would exceed
+  the `input_bytes` budget, the result is `limit_exceeded`
+  (`input_bytes`) and nothing is consumed, decoded, or allocated.
+- **Text bytes** count logical allocation: each `read text` result and
+  each concatenation result charges its UTF-8 byte length exactly once,
+  at production, whether the value is kept, discarded, shared, or copied
+  physically. Literals, variable references, assignments, arguments, and
+  returns charge 0. A result that would exceed the `text_bytes` budget
+  stops with `limit_exceeded` (`text_bytes`) before the value is bound,
+  returned, or printed. Lengths are computed with overflow-checked
+  arithmetic before any allocation is attempted.
+- **Output bytes** count, per `say`, the rendered value’s bytes plus 1
+  for the newline. In captured mode the whole rendered output is checked
+  before writing: exceeding `output_bytes` writes nothing for that `say`.
+  In streaming mode with no output limit, a write failure is the runtime
+  error `OutputFailure`; bytes already accepted by the host are not
+  retracted.
+
+### 8.3 Simultaneous violations
+
+Charges happen at distinct logical points, which fixes precedence:
+
+1. Step charges (pre-order) precede the effects they pay for.
+2. At a call: invocation-step charge, then call-depth check.
+3. At `read text`: step charge → input-budget check → consumption →
+   UTF-8 validation (`InvalidInputEncoding`) → text-budget check.
+4. At concatenation: operator charge → operands → text-budget check.
+5. At `say`: statement charge → value nodes → output-budget check → write.
+6. `repeat`: statement charge → count nodes (and their internal charges)
+   → `NegativeRepeatCount` check → per-iteration charges.
+7. Arithmetic traps (`IntegerOverflow`, `DivisionByZero`) fire after the
+   operator charge and operand evaluation, i.e. after any step/text
+   charges those operands incurred.
+
+### 8.4 Worked examples (boundary cases)
+
+| Program | Steps | Input bytes | Text bytes | Output bytes |
+|---|---:|---:|---:|---:|
+| `say "Hello, World!"` | 2 (say + literal) | 0 | 0 | 14 |
+| `mutable count be 40` / `set count to count + 2` / `say count` | 8 | 0 | 0 | 3 |
+| `mutable count be 0`, `repeat 3 times: set count to count + 1`, `say count` | 21 | 0 | 0 | 2 |
+| `let name be read text` / `say "Hello, " + name + "!"` with input `Ada\n` | 8 | 4 | 24 (3 read + 10 + 11 concatenations) | 12 |
+| `while`-with-`break` example (core §13.5) | 42 | 0 | 0 | 2 |
+
+Boundary behavior: with `text_bytes` limit 23 the last-but-one example
+stops with `limit_exceeded` (`text_bytes`) at the outer concatenation
+(3 + 10 + 11 = 24 > 23), after consuming input and producing no output;
+with limit 24 it completes. With a `steps` limit of 7 it stops before the
+final `say` completes charging. These are conformance fixtures (RES-* in
+`docs/architecture/lexer-parser-test-vectors.md`).
+
+### 8.5 What must and must not match across backends
+
+Must match, given identical limit values: all outputs, input consumption,
+runtime-error kinds and locations, limit kinds and stopping points, and
+termination status. Must **not** be claimed to match: physical memory
+bytes, host stack usage, wall-clock time, or usage counters beyond the
+logical model. A native CLI that applies no limits makes accounting
+unobservable; a limit-enforcing native binary MUST use this logical model
+for its limit decisions (physical enforcement strategy is an M5 gate,
+ADR-0002).
 
 ## 9. What is and is not guaranteed
 
@@ -270,8 +370,10 @@ Given conforming implementations of the checker and runtime rules above:
   aliasing surprises, because the language has no pointers and text is
   immutable. This holds **only if** the Zig implementation itself avoids
   unsafe operations on user-controlled data (for example, no unchecked
-  casting of input bytes, no `unsafe` pointer arithmetic on text buffers).
-  Zig makes such mistakes possible to write; the discipline is ours.
+  casting of input bytes or length arithmetic on text buffers). Zig makes
+  such mistakes possible to write; the discipline is ours, enforced by
+  fuzz/property testing of the lexer, parser, and JSON validator from
+  their first milestones (M1/M3), not deferred to hardening (AUD-15).
 - Integer overflow and division by zero are always detected, never silent.
 - Input is always validated as UTF-8 before it becomes a `text` value.
 
@@ -290,13 +392,13 @@ document is revised.
 
 ## 10. Open questions
 
-1. Numeric defaults for every limit in §8, and who may raise them.
-2. The exact limit-kind names for allocation and output exhaustion when
-   captured output is truncated by policy.
-3. Native memory strategy (§6.3) and its benchmarking criteria.
-4. Whether `text` gains length/indexing, in which unit, and with what
+1. Numeric defaults for every limit in §8, and who may raise them
+   (profile values are proposed in the Agent IR design §10; to be
+   confirmed at M2). The *accounting model* itself is settled by §8.
+2. Native memory strategy (§6.3) and its benchmarking criteria (M5 gate).
+3. Whether `text` gains length/indexing, in which unit, and with what
    allocation/copying semantics.
-5. Collection types (§2.5) and their ownership/equality rules.
-6. Whether immutable-by-default bindings should also support *compile-time
+4. Collection types (§2.5) and their ownership/equality rules.
+5. Whether immutable-by-default bindings should also support *compile-time
    constants* usable in positions requiring literal values (there is no such
    notion in v0.1).

@@ -1,7 +1,7 @@
 # ADR-0001: Implement the SAY compiler in Zig
 
-Status: **Accepted** (pre-existing project direction, recorded here for
-traceability). Toolchain pin: Zig **0.17.1**.
+Status: **Accepted** (pre-existing project direction, confirmed unchanged
+at M0). Toolchain pin: Zig **0.17.1**.
 
 ## Context
 
@@ -52,5 +52,7 @@ in the bootstrap change). No nightly/development builds.
 ## Unresolved questions
 
 - Supported host/target platform matrix for the compiler itself.
+  (Assigned: confirm at M5 when the native backend defines targets;
+  revisit at M7.)
 - Zig upgrade policy: cadence, and how generated-code backends are
-  revalidated after an upgrade.
+  revalidated after an upgrade. (Assigned: M5 gate G4 / M7 hardening.)
