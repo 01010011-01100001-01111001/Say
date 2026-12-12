@@ -1,0 +1,36 @@
+# Zig build outputs
+.zig-cache/
+zig-cache/
+zig-out/
+
+# Build artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.wasm
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+
+# Operating-system artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local editor artifacts
+.idea/
+.vscode/
+.fleet/
+*.iml
