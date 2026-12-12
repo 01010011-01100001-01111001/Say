@@ -1,6 +1,9 @@
 # ADR-0006: Memory model (value semantics, binding mutability, host-managed allocation)
 
-Status: **Proposed**. Full specification:
+Status: **Amended — accepted for the reference interpreter** (M0).
+Value semantics, binding mutability, per-execution arena, and logical
+resource accounting are accepted for v0.1/M2. Native allocation strategy
+remains deferred to the M5 gate. Full specification:
 `docs/architecture/type-system.md`.
 
 ## Context
@@ -31,14 +34,17 @@ later, without implying guarantees we cannot yet enforce.
 - **Value semantics + binding-only mutability + host-managed allocation
   (arena first).**
 
-## Decision (proposed)
+## Decision (amended, accepted for v0.1 interpreter scope)
 
 Adopt value semantics with no user-visible ownership: text is immutable,
 passes/returns are logical copies (implementations may share immutable
-storage), `mutable` binds reassignable slots rather than mutable objects,
-and allocation is host-managed — per-execution arena in the reference
-interpreter, with native strategy decided later (type-system §6).
-No memory-safety claim beyond the conditional argument of type-system §9.
+storage physically), `mutable` binds reassignable slots rather than
+mutable objects, and allocation is host-managed — per-execution arena in
+the reference interpreter. *Logical* allocation accounting (type-system
+§8.2) is normative and independent of physical sharing/copying; physical
+memory use is never claimed identical across backends. Native allocation
+strategy remains deferred to M5 (G4). No memory-safety claim beyond the
+conditional argument of type-system §9.
 
 ## Consequences
 
@@ -54,7 +60,10 @@ No memory-safety claim beyond the conditional argument of type-system §9.
 ## Unresolved questions
 
 - Native allocation strategy and its benchmark criteria (type-system §6.3).
+  (Assigned: M5 gate G4.)
 - Whether `integer` stays synonymous with i64 if width-specific types are
-  added (type-system §2.1).
+  added (type-system §2.1). (Assigned: post-v0.1 proposal.)
 - Text operations beyond concatenation and their copying costs.
-- Allocation-limit values and error kinds (type-system §10).
+  (Assigned: post-v0.1 proposal; core spec §14.)
+- Allocation-limit numeric values (accounting model settled at M0,
+  type-system §8). (Assigned: confirm profile at M2.)

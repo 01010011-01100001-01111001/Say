@@ -1,47 +1,59 @@
 # SAY Implementation Roadmap (from the v0.1 architecture proposal)
 
-Status: **Proposed plan**. The architecture this roadmap implements is the
-proposal in this documentation set; ADR statuses govern. No milestone is
-scheduled before its gating decisions are recorded as accepted, except
-where a milestone explicitly produces the evidence for a decision.
+Status: **M0-corrected plan**. ADR statuses govern per decision. No
+milestone starts before its gating decisions are recorded, except where a
+milestone explicitly produces the evidence for a decision.
 
 Ordering principle: **semantics before optimization, interpreter before
 native code, conformance corpus before everything.** Zig 0.17.1 is the
-pinned toolchain throughout (ADR-0001). The Zig project bootstrap
-(separate PR on the organization repository) is a prerequisite for M1.
+pinned toolchain throughout (ADR-0001).
 
-## Milestone 0 — Proposal approval and test-corpus design
+## Milestone 0 — Audit corrections and test-corpus design
 
-- **Scope:** Review this documentation set; accept or amend ADRs
-  0002–0007; assign owners to open questions that block each milestone;
-  design (not yet implement) the conformance corpus format: source
-  program + stdin + expected output and/or error kind + Agent IR twin.
-- **Dependencies:** Bootstrap PR merged to `main`.
-- **Expected output:** Accepted ADRs list; corpus format documented;
-  the six Agent IR examples from the design doc become corpus seeds.
-- **Acceptance criteria:** Every open question in the docs is either
-  assigned to a milestone below or explicitly deferred; no milestone
-  below starts with an unowned blocker.
+- **Status: complete** (documentation corrections; see
+  `docs/architecture/audit-resolution-m0.md` for the AUD-01…AUD-21 map).
+- **Scope completed:** ADR-0001…0007 reviewed and recorded as accepted,
+  amended, or deferred; normative lexer/indentation rules, deterministic
+  grammar disambiguation, integer edge semantics (`INT64_MIN % -1 = 0`),
+  HIR-first interpreter decision, and the logical resource-accounting
+  model specified; Agent IR frozen behind gates G1–G3; conformance corpus
+  format designed: source program + stdin + expected output and/or error
+  kind + Agent IR twin; lexer/parser fixtures published in
+  `docs/architecture/lexer-parser-test-vectors.md`.
+- **Dependencies:** Bootstrap merged to `main` (done).
+- **Expected output:** Accepted/amended/deferred ADR list (this roadmap);
+  corpus format documented; the six Agent IR examples from the design doc
+  become corpus seeds.
+- **Acceptance criteria:** Every open question is assigned to a milestone
+  below or explicitly deferred behind a named gate; no milestone starts
+  with an unowned blocker.
 - **Tests required:** None (design). Corpus seeds are enumerated.
-- **Explicitly deferred:** All implementation.
+- **Explicitly deferred:** All implementation; Agent IR schema freeze
+  (G1–G3), native backend (G4), cost model (G5) — see M3/M5/M6 entry gates.
 
 ## Milestone 1 — Lexer, parser, AST (first parseable SAY)
 
 - **Scope:** Source loading (UTF-8 validation, BOM handling); lexer with
-  indentation tokens and spans; parser for the full core grammar
-  (§4 of the core spec), normalizing phrase operators to enums; structured
-  diagnostics (lexer/parser phases). AST only — no checking, no execution.
-- **Dependencies:** M0.
+  indentation tokens and spans implementing core spec §2.4 exactly;
+  parser for the full core grammar (§4) including the deterministic
+  disambiguation rules (call lookahead, longest phrase match, chained-
+  comparison rejection, negation binding); structured diagnostics using
+  the initial taxonomy (overview §9: `SAY-LEX-*`, `SAY-PARSE-*`). AST
+  only — no checking, no execution.
+- **Dependencies:** M0 (complete).
 - **Expected output:** `say` frontend library types (Source, Span,
   Token, Ast) and a parser test harness; every corpus seed parses.
 - **Acceptance criteria:** Hello World, arithmetic, conditions, loops,
-  function, and input programs (core spec §13) parse; malformed programs
-  (tab indentation, bad dedent, chained comparisons, bad escapes,
+  function, and input programs (core spec §13) parse; every LEX-*/GR-*
+  fixture in `lexer-parser-test-vectors.md` produces the specified tokens,
+  AST shape, or diagnostic; malformed programs (tab indentation,
+  inconsistent dedent, empty block, chained comparisons, bad escapes,
   unterminated text) produce span diagnostics, never crashes.
-- **Tests required:** Lexer token-stream tests incl. indentation edge
-  cases; parser acceptance tests per grammar production; parser rejection
-  tests per §11 lexical/syntax bullet; fuzz-lite random-byte inputs must
-  not crash the lexer/parser.
+- **Tests required:** Lexer token-stream tests incl. all §2.4 edge cases;
+  parser acceptance tests per grammar production; parser rejection tests
+  per §11 lexical/syntax bullet; **fuzz targets for lexer and parser
+  (random bytes, indentation mutations, seeded corpus mutations) running
+  in CI from this milestone** (AUD-15), not deferred to M7.
 - **Explicitly deferred:** Semantic analysis, execution, Agent IR,
   formatting of source, multi-file programs.
 
@@ -57,20 +69,27 @@ checked, and interpreted end-to-end.*
   `break`/`continue`, `stop`, `say`, `read text`; checked arithmetic;
   host I/O interfaces and resource accounting (steps, call depth, input
   bytes; allocation limit decided here from type-system §10).
-- **Dependencies:** M1; M0 decisions on step accounting and limit error
-  kinds.
+- **Dependencies:** M1. (Step accounting, integer edges, and interpreter
+  representation were decided at M0: type-system §8, core §7.2, ADR-0005.)
 - **Expected output:** Interpreter library + in-process test runner
   executing corpus programs with supplied stdin and captured stdout.
 - **Acceptance criteria:** All core-spec §13 examples produce the exact
-  documented outputs; overflow, division by zero, negative repeat,
+  documented outputs; overflow (including `INT64_MIN % -1 = 0` and
+  `INT64_MIN / -1` trapping), division by zero, negative repeat,
   end-of-input, and invalid-UTF-8 inputs produce the specified runtime
   error kinds at the correct statements; immutable-assignment and type
-  errors are rejected pre-execution with spans.
+  errors are rejected pre-execution with spans; logical step/input/text/
+  output accounting matches every RES-* fixture exactly, including
+  boundary (equal-to-limit) cases; recursion at the configured depth
+  limit stops with `limit_exceeded` (`call_depth`) without crashing the
+  host process.
 - **Tests required:** Conformance corpus (source programs cover every
-  statement/expression kind, scoping/shadowing, short-circuit with
-  observable effects, left-to-right evaluation order via `say`/`read
-  text` in nested calls, loop/fresh-binding semantics, recursion depth
-  limit); diagnostic tests per §11 static bullet.
+  statement/expression kind, sequential-visibility/shadowing examples of
+  core §5.3, short-circuit with observable effects, left-to-right
+  evaluation order via `say`/`read text` in nested calls, loop/
+  fresh-binding semantics, recursion depth limit, all INT-*/RES-*
+  fixtures); diagnostic tests per §11 static bullet using the overview
+  §9 taxonomy.
 - **Explicitly deferred:** Agent IR (M3), ICIR/verifier (M4), native
   backend (M5), optimization (M6), polished CLI (M7). A minimal internal
   test runner is *not* deferred.
@@ -81,8 +100,11 @@ checked, and interpreted end-to-end.*
   document limits (§10 of the design), schema/reference/type/control
   validation producing Typed HIR; canonical exporter HIR → Agent IR
   (§7 of the design); diagnostics/results envelopes (§8.3).
-- **Dependencies:** M2 (shared semantic rules finalized), design doc §13
-  question 1 (merge policy) at least provisionally answered.
+- **Entry gates (AUD-06/07/11):** G1 machine-readable schema published,
+  G2 identifier-stability/merge policy decided, G3 host-operation and
+  permission contract drafted (Agent IR design §14). M3 does not start
+  until G1–G3 close; the format stays experimental until then.
+- **Dependencies:** M2 (shared semantic rules finalized), gates G1–G3.
 - **Expected output:** Validate/import/export operations (library level);
   the design-doc §11 examples validate and execute identically to their
   source twins.
@@ -95,45 +117,56 @@ checked, and interpreted end-to-end.*
 - **Tests required:** Golden canonical files for §11 examples; validator
   rejection suite mirroring each numbered rule of design §8; equivalence
   corpus (source twin vs. Agent IR twin → same HIR behavior); limit tests.
-- **Explicitly deferred:** Public wire API for host operations, streaming
-  documents, multi-document merge tooling, schema file publication.
+- **Explicitly deferred:** Public wire API for host operations (beyond the
+  G3 local contract), streaming documents, multi-document merge tooling.
+  (The machine-readable schema itself is G1, an entry gate — not deferred.)
 
-## Milestone 4 — ICIR lowering, verifier, Intent Graph
+## Milestone 4 — ICIR lowering and structural verifier
 
 - **Scope:** Deterministic lowering Typed HIR → ICIR (basic blocks,
-  explicit terminators, effect annotations, span side table); verifier
-  implementing overview §6 invariants; Intent Graph builder (derived
-  edges incl. effect summaries with fixpoint over recursive calls).
-  Decision gate: whether the interpreter migrates to ICIR or stays on
-  HIR (ADR-0004/0005), recorded as an ADR amendment.
+  explicit terminators, effect annotations, span side table); structural
+  verifier implementing overview §6 invariants; effect summaries with
+  fixpoint over recursive calls, stored as ICIR annotations. The HIR
+  interpreter stays the oracle and does **not** migrate (ADR-0004/0005,
+  decided at M0). No standalone Intent Graph is built (AUD-13 deferred;
+  revisit at M6 only on demonstrated need).
 - **Dependencies:** M2 (HIR stable), M3 (no HIR shape changes expected).
-- **Expected output:** Verified ICIR + Intent Graph behind library APIs;
-  optimizer still identity.
-- **Acceptance criteria:** Whole corpus lowers and verifies; deliberately
-  corrupted graphs (in tests) are rejected with the right invariant;
-  lowering is deterministic (same HIR → identical ICIR serialization in
-  tests); spans survive lowering for every trappable operation.
+- **Expected output:** Lowering + structural verifier behind library APIs;
+  optimizer still identity; interpreter still executes HIR.
+- **Acceptance criteria:** Whole corpus lowers and structurally verifies;
+  deliberately corrupted graphs (in tests) are rejected with the right
+  invariant; lowering is deterministic (same HIR → identical ICIR
+  serialization in tests); spans survive lowering for every trappable
+  operation.
 - **Tests required:** Lowering golden tests; verifier negative tests per
   invariant; effect-summary tests (pure function, printing function,
   recursive function, input-reading function); determinism test (no
   hash-order leakage).
-- **Explicitly deferred:** Any optimization transform, any backend.
+- **Explicitly deferred:** Any optimization transform, any backend, any
+  standalone Intent Graph.
 
 ## Milestone 5 — Native backend (generated Zig, experimental)
 
-- **Scope:** ADR-0002 strategy A: ICIR → generated Zig source + runtime
-  helpers (checked arithmetic, text concat/input validation, rendered
-  output, limit enforcement strategy decided here), built with the
-  pinned Zig 0.17.1. Behind the backend interface; clearly labeled
-  experimental.
-- **Dependencies:** M4; ADR-0002 accepted; M2 corpus complete.
+- **Entry gate G4 (AUD-14):** generated-Zig safety/isolation spec closed
+  — identifier mangling and reserved-name mapping, checked helpers valid
+  in all optimization modes, sandboxed least-privilege compiler
+  invocation, explicit call-depth enforcement strategy. M5 does not start
+  until G4 is specified; the strategy choice itself remains provisional
+  (ADR-0002).
+- **Scope:** ADR-0002 strategy A (provisional): ICIR → generated Zig source
+  + runtime helpers (checked arithmetic, text concat/input validation,
+  rendered output, logical limit enforcement per type-system §8), built
+  with the pinned Zig 0.17.1. Behind the backend interface; clearly
+  labeled experimental.
+- **Dependencies:** M4; gate G4; M2 corpus complete.
 - **Expected output:** `say`-built native executables for corpus
   programs, runnable standalone.
 - **Acceptance criteria:** Full conformance corpus passes natively with
-  the same outputs and runtime-error *kinds* as the interpreter
-  (resource-limit behavior may differ only where explicitly documented);
-  generated source is deterministic for the same ICIR; a program that
-  traps mid-output leaves the same partial output as the interpreter.
+  the same outputs, runtime-error *kinds*, and — when the same logical
+  limits are configured — the same `limit_exceeded` kinds/points as the
+  interpreter (type-system §8.5); generated source is deterministic for
+  the same ICIR; a program that traps mid-output leaves the same partial
+  output as the interpreter.
 - **Tests required:** Differential harness interpreter-vs-native over
   the entire corpus; generated-code snapshot tests; build-from-clean
   test in CI with pinned Zig.
@@ -143,19 +176,29 @@ checked, and interpreted end-to-end.*
 
 ## Milestone 6 — Verified optimization (first transforms)
 
+- **Entry gate G5 (AUD-17):** cost model specified — benchmark workloads
+  and baselines, compile-time overhead budget, and per-transform
+  benefit criteria. No transform is accepted on semantic safety alone.
 - **Scope:** Identity optimizer replaced by individually whitelisted
-  transforms (overview §7), each with: stated preservation argument,
-  verifier re-check, optimization report entry, differential tests.
+  transforms (overview §7), each with: a preservation *contract*
+  (preconditions; observable equivalence incl. traps, effect order,
+  logical resource accounting; nontermination behavior), structural
+  re-verification, differential tests against the HIR interpreter,
+  measured cost/benefit, and an optimization-report entry. Structural
+  re-verification is necessary, never sufficient (AUD-10).
   Candidates in order: trapping-free constant folding; dead pure-op
   elimination; literal-branch simplification. (Any one may be dropped
   rather than forced; the discipline is the deliverable.)
-- **Dependencies:** M5 not required — M4 suffices; M2 corpus mandatory.
+- **Dependencies:** M5 not required — M4 suffices; M2 corpus mandatory;
+  gate G5.
 - **Expected output:** Optimization reports on corpus programs; report
   format documented (not part of Agent IR).
 - **Acceptance criteria:** Differential corpus (optimized vs.
   interpreter, incl. trap/order-sensitive cases with `read text`/`say`
-  interleavings) shows zero semantic differences; a deliberately wrong
-  transform in tests is caught by re-verification.
+  interleavings and limit-boundary cases) shows zero semantic
+  differences; each accepted transform shows measured benefit within the
+  G5 budget; a deliberately wrong transform in tests is caught by
+  re-verification or differential tests.
 - **Tests required:** Per-transform unit + differential tests; report
   golden tests; regression corpus grown with every bug found.
 - **Explicitly deferred:** Effect-reordering optimizations, inlining,
@@ -165,10 +208,11 @@ checked, and interpreted end-to-end.*
 
 - **Scope:** Human CLI over the existing library surfaces (run source,
   validate/run Agent IR, export) with readable span diagnostics and an
-  exit-code policy; diagnostic code catalogue finalized; source formatter
-  takes effect only if specified by then; fuzzing targets for lexer,
-  parser, JSON validator; resource-limit defaults revisited with data;
-  first benchmark suite (interpreter vs. native vs. hand-written Zig
+  exit-code policy; diagnostic code catalogue finalized (taxonomy drafted
+  at M0/M1, overview §9); source formatter takes effect only if specified
+  by then; fuzzing extended to interpreter/validator corpora (lexer/parser
+  fuzzing already runs from M1); resource-limit defaults revisited with
+  data; first benchmark suite (interpreter vs. native vs. hand-written Zig
   baselines) with published methodology.
 - **Dependencies:** M3 (agent surfaces), M5 (native), M6 (reports).
 - **Expected output:** Usable `say` CLI; catalogue + fuzz corpus in CI;
@@ -186,9 +230,10 @@ checked, and interpreted end-to-end.*
 ## Dependency summary
 
 ```text
-Bootstrap PR ──► M0 ──► M1 ──► M2 ──► M3 ──► M4 ──► M5 ──► M6 ──► M7
-                              │            └──────► M6 (needs M4/M2)
-                              └─ corpus grows at every milestone
+Bootstrap (merged) ──► M0 ✓ ──► M1 ──► M2 ──► M3 ──► M4 ──► M5 ──► M6 ──► M7
+                                 │            └──────► M6 (needs M4/M2)
+                                 └─ corpus grows at every milestone
+Gates: M3 ← G1–G3 (Agent IR), M5 ← G4 (backend safety), M6 ← G5 (cost model)
 ```
 
 No milestone may weaken the conformance corpus; backends and optimizers

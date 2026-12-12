@@ -1,6 +1,9 @@
-# ADR-0004: Internal IR architecture (Typed HIR → ICIR + derived Intent Graph)
+# ADR-0004: Internal IR architecture (Typed HIR first; ICIR at M4)
 
-Status: **Proposed**.
+Status: **Amended** (M0 audit corrections, AUD-08/AUD-13). Typed HIR as
+the convergence and v0.1 execution form is accepted. ICIR is deferred to
+M4 (native path only); the standalone Intent Graph is deferred beyond
+v0.1 unless M6 demonstrates a concrete need.
 
 ## Context
 
@@ -23,41 +26,46 @@ IR independent of internal design (ADR-0003).
   constructs (`repeat` counts, short-circuiting, nearest-scope binding
   rules) are lossy to reconstruct and painful for the Agent IR exporter
   and for readable diagnostics.
-- **Typed HIR → flat CFG ICIR, plus a derived Intent Graph.**
+- **Typed HIR first; flat CFG ICIR at M4 for the native path.** (Adopted
+  as amended.)
+- **Derived Intent Graph view over ICIR.** Deferred: no v0.1 consumer
+  requires it (AUD-13); revisit at M6 only on demonstrated need.
 - **Persist the Intent Graph as canonical.** Rejected: a derived analysis
   view must never become input that can disagree with the program.
 
-## Decision (proposed)
+## Decision (amended)
 
-Adopt a three-layer internal architecture:
-
-1. **Typed HIR** — structured, fully resolved and typed; the convergence
-   point of both front doors and the source of Agent IR exports.
-2. **Internal Compiler IR (ICIR)** — flat basic-block CFG with explicit
-   typed operations and effect annotations; the verifier's and backends'
-   input.
-3. **Intent Graph** — a rebuildable analysis view over verified ICIR
-   (data/control/effect edges + source intent). Private, disposable,
-   never persisted as truth, never codegenned in v0.1.
-
-Lowering HIR→ICIR is a total, deterministic function; the verifier (§6 of
-the overview) checks ICIR invariants before and after optimization.
+1. **Typed HIR (accepted, v0.1)** — structured, fully resolved and typed;
+   the convergence point of both front doors, the source of Agent IR
+   exports, and the form the reference interpreter executes (ADR-0005).
+2. **Internal Compiler IR (deferred to M4)** — flat basic-block CFG with
+   explicit typed operations and effect annotations; input to the native
+   backend only. Lowering HIR→ICIR is a total, deterministic function;
+   the *structural* verifier (overview §6) checks graph invariants before
+   and after optimization. Structural verification is not semantic
+   equivalence evidence (AUD-10).
+3. **Intent Graph (deferred beyond v0.1)** — if ever introduced, a
+   private, rebuildable analysis view over ICIR; never persisted as
+   truth, never an input format, never codegenned directly. Until then,
+   analysis annotations live on HIR/ICIR nodes.
 
 ## Consequences
 
 - Two front doors share semantics by construction: they meet at HIR.
-- The optimizer works on one flat form; the interpreter may initially
-  execute HIR instead (ADR-0005), with the corpus guarding equivalence.
-- Costs: maintaining lowering + verifier + HIR/ICIR correspondence tests;
-  span side-tables must survive every stage.
-- The Intent Graph concept risks becoming a dumping ground; its allowed
-  contents are fixed by the overview (§5) and changes need an ADR.
+- The v0.1 interpreter executes HIR and stays independent of ICIR and of
+  any optimizer; ICIR equivalence is established at M4 by corpus tests
+  against that interpreter, not assumed.
+- Costs: maintaining lowering + structural verifier + HIR/ICIR
+  correspondence tests from M4; span side-tables must survive every stage.
+- Deferring the Intent Graph avoids a duplicate derived representation
+  with no v0.1 consumer; introducing one later requires demonstrating
+  need and amending this ADR.
 
 ## Unresolved questions
 
 - Exact ICIR operation set, especially calls, text ops, and terminator
-  forms; how much SSA discipline (single assignment vs. mutable slots for
-  `set`) ICIR adopts in v0.1.
+  forms; mutable-slot vs. SSA discipline for `set`. (Assigned: M4 design.)
 - Where effect summaries are computed (HIR annotations vs. ICIR fixpoint).
-- Whether the interpreter ultimately executes HIR or ICIR long-term.
-- Intent Graph granularity (operation-level vs. region-level nodes).
+  (Assigned: M4.)
+- ~~Interpreter executes HIR or ICIR~~ Resolved at M0 (AUD-08): HIR.
+- Intent Graph granularity, if ever introduced. (Assigned: M6 need review.)

@@ -1,6 +1,9 @@
 # ADR-0003: Public Agent IR format (JSON, structured operations)
 
-Status: **Proposed**.
+Status: **Deferred** (M0 audit correction). The JSON structured-operation
+direction is retained as the experimental candidate format; freezing the
+schema and implementation are deferred behind gates G1–G3 (design §14).
+The format MUST remain labeled experimental until those gates close.
 
 ## Context
 
@@ -29,14 +32,18 @@ scheme.
 - **Zig-native structs only, no wire format.** Rejected: agents are not
   Zig code; the interface must be language-neutral text.
 
-## Decision (proposed)
+## Decision (deferred; experimental direction)
 
-Adopt **JSON** documents with a closed v0.1 schema: envelope
-(`format`/`version`/`program_id`/`functions`/`entry`), operations with
-stable ids, symbol-id variable references, typed expression results that
-the validator recomputes and checks, integer literals as decimal strings,
-structured control flow only, and canonical deterministic serialization
-(design doc §§3–7). Strict version rejection (§9 of the design doc).
+Retain **JSON** documents with a closed v0.1 schema as the experimental
+candidate: envelope (`format`/`version`/`program_id`/`functions`/`entry`),
+operations with ids, symbol-id variable references, typed expression
+results that the validator recomputes and checks, integer literals as
+decimal strings, structured control flow only, and canonical deterministic
+serialization (design doc §§3–7). Strict version rejection (§9). This
+direction is **not** frozen: gate G1 (AUD-06, machine-readable schema),
+G2 (AUD-07, identifier stability/merge policy — valid caller ids must be
+preserved through import/export), and G3 (AUD-11, host protocol) must
+close before M3 implementation or any stability claim.
 
 ## Consequences
 
@@ -53,7 +60,13 @@ structured control flow only, and canonical deterministic serialization
 
 ## Unresolved questions
 
+- Machine-readable schema completeness (G1). (Assigned: before M3.)
+- Identifier stability through edits and merge/re-id policy (G2).
+  (Assigned: before M3; merge policy before any merge feature.)
+- Host-operation contract and permissions (G3). (Assigned: before M3 /
+  any public API.)
 - Governance of version bumps and the criteria for `1.0` (design §13).
-- Merge/re-id policy when an agent combines documents (§13.1).
-- Whether spans become required on exported documents.
-- Profile limit values (design §10) pending usage data.
+  (Assigned: when G1–G3 close; M3 exit.)
+- Whether spans become required on exported documents. (Assigned: G1.)
+- Profile limit values (design §10) pending usage data. (Assigned: M3,
+  revisited at M7.)
