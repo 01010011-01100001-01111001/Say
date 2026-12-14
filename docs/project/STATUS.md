@@ -1,6 +1,6 @@
 # SAY Project Status
 
-Last updated: 2026-12-12
+Last updated: 2026-12-15
 
 ## Project Overview
 
@@ -13,7 +13,8 @@ predictable execution semantics, and no AI dependency at runtime.
 
 - **Milestone ID:** M1
 - **Name:** Lexer and Parser
-- **Status:** Not Started — ready to begin; M0 exit criteria are met
+- **Status:** In Progress — lexer slice implemented on `feat/m1-lexer`
+  (pending review/merge); parser slice not started
 - **Objective:** Implement source loading, the normative lexer, and the parser
   for the full core grammar, producing spanned ASTs with structured
   diagnostics and passing every LEX/GR fixture. See
@@ -36,14 +37,17 @@ predictable execution semantics, and no AI dependency at runtime.
   interpreter decision, logical resource accounting, diagnostic taxonomy,
   and ADR dispositions.
 
-No compiler features beyond the bootstrap executable are implemented yet.
+On `main`, no compiler features beyond the bootstrap executable are
+implemented yet; the M1 lexer slice exists on `feat/m1-lexer` pending
+review/merge.
 
 ## Active Work
 
 | Task | Owner | Branch | Status |
 |---|---|---|---|
-| Project coordination documentation (STATUS/ROADMAP/AGENTS protocol) | Unassigned | `docs/project-coordination` | In Progress |
-| M1 lexer, parser, and AST implementation | Unassigned | — | Not Started |
+| Project coordination documentation (STATUS/ROADMAP/AGENTS protocol) | Hasan Mohamed | `docs/project-coordination` | Completed — merged in PR #4 |
+| M1 lexer (source loading, §2.4 lexer, LEX fixtures) | Hasan Mohamed | `feat/m1-lexer` | In Progress — implemented, pending review/merge |
+| M1 parser and AST (full §4 grammar, GR fixtures) | Unassigned | — | Not Started |
 
 ## Pending Decisions
 
@@ -62,21 +66,25 @@ No compiler features beyond the bootstrap executable are implemented yet.
 ## Blockers
 
 - **No blocker for M1.** M0 is merged; the normative lexer/parser rules and
-  fixtures exist. The only gap is that M1 has no assigned owner yet.
+  fixtures exist. The lexer slice is implemented on `feat/m1-lexer`
+  pending review/merge; the parser slice is the immediate follow-up.
 - Gates G1–G3 block M3 (Agent IR implementation), G4 blocks M5 (native
   backend), and G5 blocks M6 (optimization). These are scheduled gates, not
   stalls on the current milestone.
 
 ## Next Step
 
-Assign an owner and start **M1: lexer, parser, and AST** on a dedicated branch
-from the latest `main`. Objective: pass every LEX-*/GR-* fixture in
-`docs/architecture/lexer-parser-test-vectors.md` with structured diagnostics
-and CI fuzz targets, without semantic checking or execution. Prerequisites:
-M0 merged (done); this coordination change merged so the protocol in
-`AGENTS.md` is active for the implementer.
+Review and merge the M1 lexer slice (`feat/m1-lexer`: source loading and
+§2.4 lexer passing LEX-01…20 with `SAY-LEX-###` diagnostics and seeded
+mutation/fuzz-properties tests in CI), then start the M1 parser slice on
+a dedicated branch from the updated `main`: full §4 grammar, spanned AST,
+GR-01…13 and §13 parse tests, `SAY-PARSE-###` diagnostics, without
+semantic checking or execution. Continuous `zig build --fuzz` currently
+fails in the Zig 0.17.1 harness (corrupted coverage file) before running
+tests; revisit once that works.
 
 ## Last Updated
 
-2026-12-12 — Initial coordination snapshot. M0 verified merged (PR #3);
-current milestone recorded as M1 (Not Started).
+2026-12-15 — M1 lexer slice implemented on `feat/m1-lexer` (pending
+review/merge). Project-coordination work recorded as completed (merged
+PR #4). M1 parser slice not started.
