@@ -11,15 +11,15 @@ predictable execution semantics, and no AI dependency at runtime.
 
 ## Current Milestone
 
-- **Milestone ID:** M1
-- **Name:** Lexer and Parser
-- **Status:** In Progress — lexer slice merged (PR #6); parser slice
-  implemented on `feat/m1-parser` (pending review/merge)
-- **Objective:** Implement source loading, the normative lexer, and the parser
-  for the full core grammar, producing spanned ASTs with structured
-  diagnostics and passing every LEX/GR fixture. See
-  `docs/architecture/implementation-roadmap.md` (M1) and
-  `docs/architecture/lexer-parser-test-vectors.md`.
+- **Milestone ID:** M2
+- **Name:** Semantic Engine and Interpreter
+- **Status:** In Progress — kickoff on `feat/m2-semantics`; M1 completed
+  and merged (PR #6 lexer, PR #7 parser)
+- **Objective:** Semantic checker, Typed HIR, and the reference interpreter
+  over HIR executing all v0.1 constructs, with checked arithmetic and
+  logical resource accounting. See
+  `docs/architecture/implementation-roadmap.md` (M2), core §§5, 8, 11, 12,
+  and type-system §8.
 
 ## Completed Work
 
@@ -38,8 +38,8 @@ predictable execution semantics, and no AI dependency at runtime.
   and ADR dispositions.
 
 On `main`, the implemented compiler surface is the bootstrap executable
-plus the M1 lexer (merged in PR #6); the M1 parser exists on
-`feat/m1-parser` pending review/merge.
+plus the complete M1 frontend — lexer and parser with spanned ASTs
+(merged in PR #6 and PR #7). No semantic checking or execution yet.
 
 ## Active Work
 
@@ -47,7 +47,8 @@ plus the M1 lexer (merged in PR #6); the M1 parser exists on
 |---|---|---|---|
 | Project coordination documentation (STATUS/ROADMAP/AGENTS protocol) | Hasan Mohamed | `docs/project-coordination` | Completed — merged in PR #4 |
 | M1 lexer (source loading, §2.4 lexer, LEX fixtures) | Hasan Mohamed | `feat/m1-lexer` | Completed — merged in PR #6 |
-| M1 parser and AST (full §4 grammar, GR fixtures) | Hasan Mohamed | `feat/m1-parser` | In Progress — implemented, pending review/merge |
+| M1 parser and AST (full §4 grammar, GR fixtures) | Hasan Mohamed | `feat/m1-parser` | Completed — merged in PR #7 |
+| M2 semantic checker, Typed HIR, reference interpreter | Hasan Mohamed | `feat/m2-semantics` | In Progress — kickoff (slice scoping) |
 
 ## Pending Decisions
 
@@ -65,24 +66,26 @@ plus the M1 lexer (merged in PR #6); the M1 parser exists on
 
 ## Blockers
 
-- **No blocker for M1.** M0 is merged; the normative lexer/parser rules and
-  fixtures exist. The lexer slice is merged (PR #6); the parser slice is
-  implemented on `feat/m1-parser` pending review/merge.
+- **No blocker for M2.** M1 is merged (PR #6/#7); the semantic rules,
+  Typed HIR decision (ADR-0005), integer edges, and resource-accounting
+  model are settled at M0. Numeric resource-limit profile defaults are
+  to be confirmed during M2 (see Pending Decisions).
 - Gates G1–G3 block M3 (Agent IR implementation), G4 blocks M5 (native
   backend), and G5 blocks M6 (optimization). These are scheduled gates, not
   stalls on the current milestone.
 
 ## Next Step
 
-Review and merge the M1 parser slice (`feat/m1-parser`: full §4 grammar
-and spanned AST passing GR-01…13 and the §13 parse tests with
-`SAY-PARSE-###` diagnostics and seeded mutation/fuzz-properties tests in
-CI), completing M1. Then plan M2 (semantic checker, Typed HIR, reference
-interpreter, INT/RES fixtures) on its own branch. Continuous
-`zig build --fuzz` currently fails in the Zig 0.17.1 harness (corrupted
-coverage file) before running tests; revisit once that works.
+Execute M2 on `feat/m2-semantics` in slices: (1) semantic checker and
+Typed HIR with `SAY-SEM-###` diagnostics and scope/type/return-rule
+tests; (2) reference interpreter over HIR with exact §13 outputs and
+INT-* edge semantics (including `INT64_MIN % -1 = 0`); (3) logical
+resource accounting matching RES-* fixtures exactly, confirming numeric
+limit defaults from type-system §10. Continuous `zig build --fuzz`
+currently fails in the Zig 0.17.1 harness (corrupted coverage file)
+before running tests; revisit once that works.
 
 ## Last Updated
 
-2026-12-15 — M1 lexer slice merged (PR #6); M1 parser slice implemented
-on `feat/m1-parser` (pending review/merge), completing M1 once merged.
+2026-12-15 — M1 completed and merged (PR #6 lexer, PR #7 parser; CI
+green). M2 kicked off on `feat/m2-semantics` (slice scoping).
