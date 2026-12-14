@@ -33,9 +33,9 @@ current snapshot.
   passing LEX/GR fixtures.
 - **Acceptance criteria:** All core §13 examples parse; every fixture yields
   the specified tokens/AST/diagnostic; malformed input never crashes.
-- **Current status:** **In Progress** — lexer slice implemented on
-  `feat/m1-lexer` (pending review/merge); parser slice not started (see
-  STATUS.md).
+- **Current status:** **In Progress** — lexer slice merged (PR #6);
+  parser slice implemented on `feat/m1-parser` (pending review/merge)
+  (see STATUS.md).
 
 ## M2 — Semantic Engine and Interpreter
 
