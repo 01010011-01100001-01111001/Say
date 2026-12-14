@@ -33,9 +33,8 @@ current snapshot.
   passing LEX/GR fixtures.
 - **Acceptance criteria:** All core §13 examples parse; every fixture yields
   the specified tokens/AST/diagnostic; malformed input never crashes.
-- **Current status:** **In Progress** — lexer slice merged (PR #6);
-  parser slice implemented on `feat/m1-parser` (pending review/merge)
-  (see STATUS.md).
+- **Current status:** **Completed** — lexer merged in PR #6, parser
+  merged in PR #7 (CI green).
 
 ## M2 — Semantic Engine and Interpreter
 
@@ -48,7 +47,9 @@ current snapshot.
   conformance corpus execution.
 - **Acceptance criteria:** Core §13 outputs exact; INT/RES fixtures pass
   including `INT64_MIN % -1 = 0`; depth-limit stops without host crash.
-- **Current status:** Not Started.
+- **Current status:** **In Progress** — checker/Typed HIR slice
+  implemented on `feat/m2-semantics` (pending review/merge);
+  interpreter and resource-accounting slices follow (see STATUS.md).
 
 ## M3 — Agent-Native IR
 
@@ -140,7 +141,7 @@ current snapshot.
 ## Dependency summary
 
 ```text
-Bootstrap ✓ ──► M0 ✓ ──► M1 ──► M2 ──► M3 (G1–G3) ──► M4 ──► M5 (G4)
+Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ──► M3 (G1–G3) ──► M4 ──► M5 (G4)
                                                 │            └──► M6 (G5, needs M4/M2)
                                                 └────► M7 ──► M8
 ```

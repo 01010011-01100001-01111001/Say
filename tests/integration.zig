@@ -9,6 +9,17 @@ test "public functions are reachable" {
     try std.testing.expectEqual(@as(i32, 10), say.add(3, 7));
 }
 
+test "checker is reachable through the library surface" {
+    var lexed = try say.source.lex(std.testing.allocator, "say \"hi\"\n");
+    defer lexed.deinit(std.testing.allocator);
+    var parsed = try say.syntax.parseProgram(std.testing.allocator, lexed.tokens.items);
+    defer parsed.deinit(std.testing.allocator);
+    var checked = try say.check.checkProgram(std.testing.allocator, &parsed.program);
+    defer checked.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 0), checked.diagnostics.items.len);
+    try std.testing.expect(checked.hir != null);
+}
+
 test "parser is reachable through the library surface" {
     var lexed = try say.source.lex(std.testing.allocator, "say \"hi\"\n");
     defer lexed.deinit(std.testing.allocator);
