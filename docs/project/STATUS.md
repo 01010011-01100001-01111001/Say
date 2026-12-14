@@ -13,8 +13,9 @@ predictable execution semantics, and no AI dependency at runtime.
 
 - **Milestone ID:** M2
 - **Name:** Semantic Engine and Interpreter
-- **Status:** In Progress — kickoff on `feat/m2-semantics`; M1 completed
-  and merged (PR #6 lexer, PR #7 parser)
+- **Status:** In Progress — checker/Typed HIR slice implemented on
+  `feat/m2-semantics` (pending review/merge); interpreter and
+  resource-accounting slices follow; M1 completed (PR #6/#7)
 - **Objective:** Semantic checker, Typed HIR, and the reference interpreter
   over HIR executing all v0.1 constructs, with checked arithmetic and
   logical resource accounting. See
@@ -48,7 +49,7 @@ plus the complete M1 frontend — lexer and parser with spanned ASTs
 | Project coordination documentation (STATUS/ROADMAP/AGENTS protocol) | Hasan Mohamed | `docs/project-coordination` | Completed — merged in PR #4 |
 | M1 lexer (source loading, §2.4 lexer, LEX fixtures) | Hasan Mohamed | `feat/m1-lexer` | Completed — merged in PR #6 |
 | M1 parser and AST (full §4 grammar, GR fixtures) | Hasan Mohamed | `feat/m1-parser` | Completed — merged in PR #7 |
-| M2 semantic checker, Typed HIR, reference interpreter | Hasan Mohamed | `feat/m2-semantics` | In Progress — kickoff (slice scoping) |
+| M2 semantic checker, Typed HIR, reference interpreter | Hasan Mohamed | `feat/m2-semantics` | In Progress — checker/HIR slice implemented, pending review/merge; interpreter + accounting slices follow |
 
 ## Pending Decisions
 
@@ -76,16 +77,19 @@ plus the complete M1 frontend — lexer and parser with spanned ASTs
 
 ## Next Step
 
-Execute M2 on `feat/m2-semantics` in slices: (1) semantic checker and
-Typed HIR with `SAY-SEM-###` diagnostics and scope/type/return-rule
-tests; (2) reference interpreter over HIR with exact §13 outputs and
-INT-* edge semantics (including `INT64_MIN % -1 = 0`); (3) logical
-resource accounting matching RES-* fixtures exactly, confirming numeric
-limit defaults from type-system §10. Continuous `zig build --fuzz`
-currently fails in the Zig 0.17.1 harness (corrupted coverage file)
-before running tests; revisit once that works.
+Review and merge the M2 checker/Typed HIR slice (`feat/m2-semantics`:
+resolved symbol ids, exact types, `SAY-SEM-###` diagnostics, return and
+loop-context rules, effect summaries; no HIR on any diagnostic). Then
+continue M2 on the same branch: (2) reference interpreter over HIR with
+exact §13 outputs and INT-* edge semantics (including
+`INT64_MIN % -1 = 0`); (3) logical resource accounting matching RES-*
+fixtures exactly, confirming numeric limit defaults from type-system
+§10. Continuous `zig build --fuzz` currently fails in the Zig 0.17.1
+harness (corrupted coverage file) before running tests; revisit once
+that works.
 
 ## Last Updated
 
 2026-12-15 — M1 completed and merged (PR #6 lexer, PR #7 parser; CI
-green). M2 kicked off on `feat/m2-semantics` (slice scoping).
+green). M2 checker/Typed HIR slice implemented on `feat/m2-semantics`
+(pending review/merge); interpreter and accounting slices follow.
