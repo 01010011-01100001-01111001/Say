@@ -1,6 +1,6 @@
 # SAY Project Roadmap
 
-Last updated: 2026-12-12
+Last updated: 2026-12-15
 
 This is the coordination-level long-term plan. Technical detail and acceptance
 tests live in `docs/architecture/implementation-roadmap.md` (M0–M7), which this
@@ -33,7 +33,9 @@ current snapshot.
   passing LEX/GR fixtures.
 - **Acceptance criteria:** All core §13 examples parse; every fixture yields
   the specified tokens/AST/diagnostic; malformed input never crashes.
-- **Current status:** **Not Started** — ready to begin (see STATUS.md).
+- **Current status:** **In Progress** — lexer slice implemented on
+  `feat/m1-lexer` (pending review/merge); parser slice not started (see
+  STATUS.md).
 
 ## M2 — Semantic Engine and Interpreter
 
