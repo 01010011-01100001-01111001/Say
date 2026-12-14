@@ -7,6 +7,7 @@ pub fn build(b: *std.Build) void {
     const say_mod = b.addModule("say", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
+        .optimize = optimize,
     });
 
     const exe = b.addExecutable(.{
@@ -36,6 +37,7 @@ pub fn build(b: *std.Build) void {
     const integration_mod = b.createModule(.{
         .root_source_file = b.path("tests/integration.zig"),
         .target = target,
+        .optimize = optimize,
         .imports = &.{
             .{ .name = "say", .module = say_mod },
         },

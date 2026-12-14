@@ -18,6 +18,7 @@ zig-out/
 
 # Temporary files
 *.tmp
+*.tmp.*
 *.temp
 *.bak
 *.swp

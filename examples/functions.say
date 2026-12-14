@@ -1,0 +1,9 @@
+To compute triple using value,
+    Return value times 3.
+Let count be 0.
+Repeat 4 times,
+    Increase count by 1.
+If count is greater than 3,
+    Say triple(count).
+Otherwise,
+    Say "Too small".
