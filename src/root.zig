@@ -1,9 +1,10 @@
 //! Core library for the SAY programming language.
 //!
 //! This package currently provides the bootstrap surface plus the M1
-//! frontend (`source` lexer and `syntax` parser) and the M2 semantic
-//! checker (`check`, producing Typed HIR). The reference interpreter
-//! and later pipeline stages will follow in subsequent M2 slices.
+//! frontend (`source` lexer and `syntax` parser), the M2 semantic
+//! checker (`check`, producing Typed HIR), and the M2 reference
+//! interpreter (`eval`). Resource accounting and later pipeline stages
+//! will follow.
 
 const std = @import("std");
 
@@ -18,6 +19,9 @@ pub const syntax = @import("syntax.zig");
 /// Semantic checker and Typed HIR: resolved symbols, exact types, and
 /// `SAY-SEM-###` diagnostics (Milestone 2, checker slice).
 pub const check = @import("check.zig");
+
+/// Reference interpreter over Typed HIR (Milestone 2, interpreter slice).
+pub const eval = @import("eval.zig");
 
 /// Compiler version reported by the `say` executable.
 pub const version = "0.0.0";
@@ -38,4 +42,5 @@ test {
     _ = @import("source.zig");
     _ = @import("syntax.zig");
     _ = @import("check.zig");
+    _ = @import("eval.zig");
 }
