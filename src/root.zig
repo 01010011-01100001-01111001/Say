@@ -31,6 +31,10 @@ pub const agent_ir = @import("agent_ir.zig");
 /// (Milestone 4).
 pub const icir = @import("icir.zig");
 
+/// Native backend: ICIR → generated Zig source with runtime helpers
+/// (Milestone 5).
+pub const native = @import("native.zig");
+
 /// Compiler version reported by the `say` executable.
 pub const version = "0.0.0";
 
@@ -53,4 +57,5 @@ test {
     _ = @import("eval.zig");
     _ = @import("agent_ir.zig");
     _ = @import("icir.zig");
+    _ = @import("native.zig");
 }

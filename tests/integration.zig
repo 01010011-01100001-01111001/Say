@@ -9,6 +9,21 @@ test "public functions are reachable" {
     try std.testing.expectEqual(@as(i32, 10), say.add(3, 7));
 }
 
+test "native emitter is reachable through the library surface" {
+    var lexed = try say.source.lex(std.testing.allocator, "say 40 + 2\n");
+    defer lexed.deinit(std.testing.allocator);
+    var parsed = try say.syntax.parseProgram(std.testing.allocator, lexed.tokens.items);
+    defer parsed.deinit(std.testing.allocator);
+    var checked = try say.check.checkProgram(std.testing.allocator, &parsed.program);
+    defer checked.deinit(std.testing.allocator);
+    var lowered = try say.icir.lowerProgram(std.testing.allocator, &checked.hir.?);
+    defer lowered.deinit();
+    var emitted = try say.native.emitZig(std.testing.allocator, &lowered, .{});
+    defer emitted.deinit();
+    try std.testing.expect(std.mem.indexOf(u8, emitted.source, "pub fn main") != null);
+    try std.testing.expect(std.mem.indexOf(u8, emitted.source, "sayRtAdd") != null);
+}
+
 test "ICIR lowering and verification are reachable through the library surface" {
     var lexed = try say.source.lex(std.testing.allocator, "say 40 + 2\n");
     defer lexed.deinit(std.testing.allocator);
