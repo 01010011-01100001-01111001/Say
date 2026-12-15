@@ -9,6 +9,20 @@ test "public functions are reachable" {
     try std.testing.expectEqual(@as(i32, 10), say.add(3, 7));
 }
 
+test "ICIR lowering and verification are reachable through the library surface" {
+    var lexed = try say.source.lex(std.testing.allocator, "say 40 + 2\n");
+    defer lexed.deinit(std.testing.allocator);
+    var parsed = try say.syntax.parseProgram(std.testing.allocator, lexed.tokens.items);
+    defer parsed.deinit(std.testing.allocator);
+    var checked = try say.check.checkProgram(std.testing.allocator, &parsed.program);
+    defer checked.deinit(std.testing.allocator);
+    var lowered = try say.icir.lowerProgram(std.testing.allocator, &checked.hir.?);
+    defer lowered.deinit();
+    var result = try say.icir.verifyProgram(std.testing.allocator, &lowered);
+    defer result.deinit(std.testing.allocator);
+    try std.testing.expect(result.ok());
+}
+
 test "agent IR document parser is reachable through the library surface" {
     var outcome = try say.agent_ir.parseDocument(std.testing.allocator, "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[]}");
     defer outcome.deinit(std.testing.allocator);

@@ -11,17 +11,17 @@ predictable execution semantics, and no AI dependency at runtime.
 
 ## Current Milestone
 
-- **Milestone ID:** M3
-- **Name:** Agent-Native IR
-- **Status:** In Progress — gates closed (PR #11), parser merged
-  (PR #12), validator merged (PR #13); canonical exporter slice
-  implemented on `feat/m3-agent-ir` (pending review/merge), completing
-  M3 once merged. M2 completed (PR #8/#9/#10); M1 completed (PR #6/#7)
-- **Objective:** Agent-Native IR converging with source at Typed HIR:
-  machine-readable schema (closed at G1), strict JSON parsing,
-  validator/import to Typed HIR, and canonical exporter. See
-  `docs/architecture/implementation-roadmap.md` (M3), Agent IR design,
-  and ADR-0003.
+- **Milestone ID:** M4
+- **Name:** Internal Compiler IR and Verification
+- **Status:** In Progress — ICIR lowering + structural verifier
+  implemented on `feat/m4-icir` (pending review/merge). M3 completed
+  (PR #11/#12/#13/#14); M2 completed (PR #8/#9/#10); M1 completed
+  (PR #6/#7)
+- **Objective:** Deterministic lowering Typed HIR → ICIR (basic blocks,
+  explicit terminators, effect annotations, spans) with a structural
+  verifier for the overview §6 invariants; the HIR interpreter remains
+  the semantic oracle. See `docs/architecture/implementation-roadmap.md`
+  (M4), ADR-0004, and overview §§5–6.
 
 ## Completed Work
 
@@ -56,7 +56,8 @@ exact logical resource accounting (PR #10). M2 is complete.
 | M3 entry gates G1–G3 (schema, identifiers, host contract) | Hasan Mohamed | `docs/m3-gates` | Completed — merged in PR #11 |
 | M3 strict JSON parser + structural schema decoding | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #12 |
 | M3 semantic validator/import to Typed HIR | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #13 |
-| M3 canonical exporter + round-trip corpus | Hasan Mohamed | `feat/m3-agent-ir` | In Progress — implemented, pending review/merge; completing M3 once merged |
+| M3 canonical exporter + round-trip corpus | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #14 |
+| M4 ICIR lowering + structural verifier | Hasan Mohamed | `feat/m4-icir` | In Progress — implemented, pending review/merge (issue #15) |
 
 ## Pending Decisions
 
@@ -84,17 +85,18 @@ exact logical resource accounting (PR #10). M2 is complete.
 
 ## Next Step
 
-Review and merge the M3 exporter slice (`feat/m3-agent-ir`: canonical
-deterministic Agent IR serialization with G2 caller-id preservation,
-span emission on source export, and source ↔ IR ↔ execution
-round-trip tests), completing M3. Then M4 (ICIR lowering + structural
-verifier) on its own branch. Continuous `zig build --fuzz` currently
-fails in the Zig 0.17.1 harness (corrupted coverage file) before
-running tests; revisit once that works.
+Review and merge the M4 ICIR slice (`feat/m4-icir`: deterministic
+HIR→ICIR lowering with mutable-slot registers, explicit terminators,
+effect annotations, and span preservation, plus the §6 structural
+verifier). Then close the G4 backend-safety decision (issue #16)
+before any M5 native-backend implementation. Continuous
+`zig build --fuzz` currently fails in the Zig 0.17.1 harness
+(corrupted coverage file) before running tests; tracked in issue #20.
 
 ## Last Updated
 
-2026-12-15 — M3 gates closed (PR #11), parser merged (PR #12),
-validator merged (PR #13). Canonical exporter slice implemented on
-`feat/m3-agent-ir` (pending review/merge), completing M3 once merged;
-versioning decision recorded (remain `0.1` until `1.0` criteria).
+2026-12-15 — M3 completed and merged (PR #11 gates, #12 parser, #13
+validator, #14 exporter; versioning decision recorded — remain `0.1`
+until `1.0` criteria). M4 ICIR slice implemented on `feat/m4-icir`
+(pending review/merge; issue #15). Remaining roadmap filed as issues
+#15–#20.
