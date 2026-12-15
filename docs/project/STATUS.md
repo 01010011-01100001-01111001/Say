@@ -93,8 +93,10 @@ equivalence test, README/STATUS/ROADMAP/ADR-0004 refresh). Then start
 M5 implementation on its own branch: ICIR charge instructions, Zig
 emitter + runtime helpers, sandboxed invocation, and the
 interpreter-vs-native differential harness (issue #16). Continuous
-`zig build --fuzz` currently fails in the Zig 0.17.1 harness
-(corrupted coverage file) before running tests; tracked in issue #20.
+fuzzing runs via the project mutation runner (`zig build fuzz`, wired
+in CI; issue #20) because the Zig 0.17.1 builtin fuzzer fails in its
+own harness (corrupted coverage file, reproduced on a minimal
+single-file project).
 
 ## Last Updated
 
