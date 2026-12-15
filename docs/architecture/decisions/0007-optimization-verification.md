@@ -1,8 +1,10 @@
 # ADR-0007: Optimization verification strategy
 
-Status: **Amended — policy accepted, implementation deferred** (M0,
-AUD-10). The verify/whitelist/report policy below is accepted; the
-optimizer itself remains identity until M6 behind gate G5.
+Status: **Amended — policy accepted; G5 closed at M6 entry** (M0
+AUD-10; `docs/architecture/g5-cost-model.md`). The verify/whitelist/
+report policy below is accepted and the cost model is decided; the
+optimizer itself remains identity until the first whitelisted
+transform lands at M6.
 
 ## Context
 
@@ -72,12 +74,18 @@ Adopt the fourth option:
 - Reports give agents and users an inspectable record of what was done to
   their program, supporting the agent-native goal.
 
-## Unresolved questions
+## Resolved at G5
 
 - Which transform is first, and what differential-testing harness
-  (interpreter vs. optimized) gates it. (Assigned: M6 entry, gate G5.)
-- Report format and its stability (it is not part of the Agent IR, §8.4
-  of the design doc). (Assigned: G3/M6.)
+  (interpreter vs. optimized) gates it: decided in
+  `docs/architecture/g5-cost-model.md` (TFOLD-01 first, then DCE-01;
+  BRANCH-01 deferred; closed-forms gated behind a G5 amendment).
+
+## Unresolved questions
+
+- Report format stability beyond the first transform records
+  (it is not part of the Agent IR, §8.4 of the design doc).
+  (Assigned: M6, revisited at M7.)
 - Whether any transform may ever remove a *non-trapping* allocation whose
   logical text-byte charge is observable under configured limits.
   Logical accounting is settled (type-system §8); per-transform treatment

@@ -13,10 +13,10 @@ predictable execution semantics, and no AI dependency at runtime.
 
 - **Milestone ID:** M6
 - **Name:** Optimization Engine
-- **Status:** In Progress — G5 cost-model decision drafting on
-  `docs/m6-g5`. M5 completed (PR #25/#26/#27; full 46-case corpus
-  passes at both Debug and ReleaseFast). M4–M1 completed
-  (PR #21/#14/#10/#7 and earlier)
+- **Status:** In Progress — G5 cost model drafted on `docs/m6-g5`
+  (pending review/merge; closes the gate). M5 completed
+  (PR #25/#26/#27; full 46-case corpus passes at both Debug and
+  ReleaseFast). M4–M1 completed (PR #21/#14/#10/#7 and earlier)
 - **Objective:** Close G5 (benchmark workloads/baselines, compile-time
   budget, per-transform benefit criteria), then ship individually
   whitelisted, differentially verified transforms. See
@@ -65,7 +65,7 @@ M1–M5 are complete; the optimizer is identity (absent) until G5/M6.
 | M5 ICIR charge instructions (§8.1 step charges) | Hasan Mohamed | `feat/m5-backend` | Completed — merged in PR #25 |
 | M5 Zig emitter + runtime helpers | Hasan Mohamed | `feat/m5-emitter` | Completed — merged in PR #26 |
 | M5 sandboxed build invocation + differential harness | Hasan Mohamed | `feat/m5-native-harness` | Completed — merged in PR #27 (issue #16 closed) |
-| M6 gate G5 cost model | Hasan Mohamed | `docs/m6-g5` | In Progress — decision drafting (docs only; no optimizer code until G5 closes) |
+| M6 gate G5 cost model | Hasan Mohamed | `docs/m6-g5` | In Progress — decision record drafted (`g5-cost-model.md`), pending review/merge; no optimizer code until G5 closes |
 
 ## Pending Decisions
 
@@ -75,7 +75,7 @@ M1–M5 are complete; the optimizer is identity (absent) until G5/M6.
 | G2: Agent IR identifier stability and merge policy (AUD-07) | Agent IR design §14; ADR-0003 | Closed — caller-id preservation + explicit merge mapping (gates record) |
 | G3: Agent host protocol, permissions, report schema (AUD-11) | Agent IR design §14 | Closed for M3 parts — Level 0/1 permissions + envelopes (gates record); Level 2/report detail remain gated to M5/M6 |
 | G4: Generated-Zig backend safety and isolation (AUD-14) | ADR-0002; overview §8 | Closed by `g4-backend-decision.md` on merge (Strategy A adopted; C11 rejected for M5) |
-| G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Drafting on `docs/m6-g5`; blocks M6 implementation |
+| G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Drafted in `g5-cost-model.md`; closes on merge |
 | Numeric resource-limit profile defaults (accounting model is settled) | Type-system §§8, 10; Agent IR §10 | Confirmed at M2 — `eval.default_limits` (steps 1,000,000; call_depth 1024; input/output 1 MiB; text 16 MiB) |
 | ICIR operation set and effect-summary placement | ADR-0004 | Resolved at M4 (mutable-slot ICIR; ICIR-level effect fixpoint) |
 | Diagnostic per-code catalogue details (taxonomy is settled) | Overview §9 | Drafted per phase at M1–M4 (`SAY-LEX/PARSE/SEM/VAL/ICE`); final freeze at M8 |
@@ -89,20 +89,19 @@ M1–M5 are complete; the optimizer is identity (absent) until G5/M6.
 
 ## Next Step
 
-Draft the G5 cost model on `docs/m6-g5` (docs only): benchmark
-workloads and named baselines (interpreter, generated-Zig native,
-hand-written Zig equivalents), compile-time overhead budget including
-the measured cold-workspace compile costs, and per-transform benefit
-criteria with preservation-contract requirements for the first
-whitelisted transforms. No optimizer code until G5 closes
-(issue #17). Continuous fuzzing runs via the project mutation runner
+Review and merge the G5 cost model (`docs/m6-g5`:
+`g5-cost-model.md` — workloads W1–W5, baselines B1–B3, budgets,
+benefit criteria, TFOLD-01/DCE-01 whitelist order; ADR-0002/0007
+amended). Then start M6 implementation on its own branch: identity
+optimizer skeleton + report emission, then TFOLD-01 (issue #17).
+Continuous fuzzing runs via the project mutation runner
 (`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
 builtin fuzzer fails in its own harness (corrupted coverage file,
 reproduced on a minimal single-file project).
 
 ## Last Updated
 
-2026-12-15 — M5 completed (PR #25 charge instructions, #26 emitter,
-#27 sandboxed harness; full 46-case corpus passes at Debug in CI and
-at ReleaseFast locally). G5 cost-model drafting kicked off on
-`docs/m6-g5` (issue #17); issue #16 closed.
+2026-12-15 — M5 completed (PR #25/#26/#27; issue #16 closed). G5
+cost model drafted on `docs/m6-g5` (pending review/merge; issue #17),
+with measured baselines (interpreter 1,271 ms vs native 39 ms on the
+10M-loop workload).

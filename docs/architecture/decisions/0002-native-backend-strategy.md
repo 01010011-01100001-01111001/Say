@@ -75,8 +75,10 @@ physical enforcement for strategy A is decided in the G4 record
 
 ## Unresolved questions
 
-- Compile-time budget for the backend on corpus-scale programs.
-  (Assigned: G5 cost model, before M6; measured at M5.)
+- Compile-time budget for the backend on corpus-scale programs:
+  decided in `docs/architecture/g5-cost-model.md` (pass overhead,
+  source growth, and compile-time increase budgets with measured
+  baselines).
 - Benchmark protocol (workloads, baselines — interpreter, hand-written
   Zig equivalent, C equivalent) before any optimization claims.
   (Assigned: G5, before M6; first suite at M8.)
