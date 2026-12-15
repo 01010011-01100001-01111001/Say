@@ -117,3 +117,37 @@ test "design §11 complete documents (verbatim) parse and import cleanly" {
     // §3 envelope + §11.1–§11.6 = 7 complete documents.
     try std.testing.expectEqual(@as(usize, 7), documents);
 }
+
+test "buildNative timeout kills the compiler and cleans its workspace" {
+    const io = std.testing.io;
+    const alloc = std.testing.allocator;
+    const cwd = std.Io.Dir.cwd();
+    const root = ".zig-cache/say-native-timeout-test";
+    cwd.createDirPath(io, root) catch {};
+    const out_path = root ++ "/out-exe";
+
+    var lexed = try say.source.lex(alloc, "say \"timeout\"\n");
+    defer lexed.deinit(alloc);
+    var parsed = try say.syntax.parseProgram(alloc, lexed.tokens.items);
+    defer parsed.deinit(alloc);
+    var checked = try say.check.checkProgram(alloc, &parsed.program);
+    defer checked.deinit(alloc);
+    var lowered = try say.icir.lowerProgram(alloc, &checked.hir.?);
+    defer lowered.deinit();
+
+    var result = try say.native.buildNative(alloc, io, &lowered, out_path, .{
+        .workspace_root = root,
+        .timeout_ms = 1,
+    });
+    defer result.deinit();
+    try std.testing.expect(!result.success);
+    try std.testing.expect(result.timed_out);
+    try std.testing.expect(result.exit_code == null);
+    // Workspace must be cleaned up after the timed-out build.
+    var workspace_exists = false;
+    if (cwd.openDir(io, result.workspace_path, .{})) |dir| {
+        dir.close(io);
+        workspace_exists = true;
+    } else |_| {}
+    try std.testing.expect(!workspace_exists);
+}

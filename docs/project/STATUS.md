@@ -15,7 +15,8 @@ predictable execution semantics, and no AI dependency at runtime.
 - **Name:** Native Backend
 - **Status:** In Progress — G4 closed (PR #22); review-patch round,
   fuzz runner, and M5 charge-instruction slice merged (PR #23/#24/#25);
-  M5 Zig emitter + runtime helpers implemented on `feat/m5-emitter`
+  M5 Zig emitter merged (PR #26); sandboxed invocation +
+  differential harness implemented on `feat/m5-native-harness`
   (pending review/merge). M4–M1 completed (PR #21/#14/#10/#7 and
   earlier)
 - **Objective:** Native executables matching interpreter semantics via
@@ -62,7 +63,8 @@ M1–M4 are complete; M5 implementation has not started yet.
 | M5 gate G4 backend decision | Hasan Mohamed | `docs/g4-decision` | Completed — merged in PR #22 |
 | Review-patch round (parser depth limit, §11 corpus, docs refresh) | Hasan Mohamed | `fix/review-patches` | Completed — merged in PR #23 |
 | M5 ICIR charge instructions (§8.1 step charges) | Hasan Mohamed | `feat/m5-backend` | Completed — merged in PR #25 |
-| M5 Zig emitter + runtime helpers | Hasan Mohamed | `feat/m5-emitter` | In Progress — implemented, pending review/merge (issue #16) |
+| M5 Zig emitter + runtime helpers | Hasan Mohamed | `feat/m5-emitter` | Completed — merged in PR #26 |
+| M5 sandboxed build invocation + differential harness | Hasan Mohamed | `feat/m5-native-harness` | In Progress — implemented, pending review/merge (issue #16) |
 
 ## Pending Decisions
 
@@ -87,22 +89,24 @@ M1–M4 are complete; M5 implementation has not started yet.
 
 ## Next Step
 
-Review and merge the M5 emitter slice (`feat/m5-emitter`: ICIR → Zig
-source emission with runtime helpers — checked arithmetic, text,
-input/output, counters, arena/exit contract — deterministic output,
-position-based mangling, limits embedding). Then continue M5 on a
-follow-up slice: sandboxed compiler invocation and the
-interpreter-vs-native differential harness (issue #16). Continuous
-fuzzing runs via the project mutation runner (`zig build fuzz`, wired
-in CI; issue #20) because the Zig 0.17.1 builtin fuzzer fails in its
-own harness (corrupted coverage file, reproduced on a minimal
-single-file project).
+Review and merge the M5 native-harness slice
+(`feat/m5-native-harness`: sandboxed `buildNative` — argv-only
+compiler invocation, workspace isolation, env allowlist,
+process-group timeout, capped output, atomic artifact rename,
+cleanup — plus the interpreter-vs-native differential harness and its
+CI steps: full Debug corpus and ReleaseFast smoke). Then run the full
+ReleaseFast corpus for M5 acceptance and review M5 completion
+(issue #16). Continuous fuzzing runs via the project mutation runner
+(`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
+builtin fuzzer fails in its own harness (corrupted coverage file,
+reproduced on a minimal single-file project).
 
 ## Last Updated
 
 2026-12-15 — M4 and G4 completed and merged (PR #21/#22; issue #15
 closed). Review-patch round merged (PR #23), mutation fuzz runner
-merged (PR #24; issue #20 stays open for the upstream harness bug),
-and M5 charge-instruction slice merged (PR #25). M5 Zig emitter +
-runtime helpers implemented on `feat/m5-emitter` (pending
-review/merge; issue #16).
+merged (PR #24; issue #20 stays open), M5 charge-instruction slice
+merged (PR #25), and M5 Zig emitter merged (PR #26). Sandboxed
+`buildNative` + interpreter-vs-native differential harness
+implemented on `feat/m5-native-harness` (pending review/merge;
+issue #16).
