@@ -1,9 +1,11 @@
 # ADR-0002: Initial native backend strategy
 
-Status: **Deferred** (M0 audit correction, AUD-14/AUD-17). Strategy A
-remains the provisional candidate for the *first* native backend; final
-adoption is deferred to the M5 entry gate G4. Not a permanent commitment,
-and M5 may not start until G4 closes.
+Status: **Accepted** (gate G4 closed at M5 entry;
+`docs/architecture/g4-backend-decision.md`). Strategy A is adopted for
+the first native backend. This is not a permanent commitment: the
+backend stays behind the ICIR interface, remains experimental until
+M5 acceptance, and may be superseded by a future ADR on the revisit
+triggers recorded in the G4 decision.
 
 ## Context
 
@@ -29,19 +31,20 @@ maintenance.
   (effectively a second, compiled interpreter), or emit machine code
   directly.
 
-## Decision (deferred; provisional direction)
+## Decision (accepted at G4; see g4-backend-decision.md)
 
-**Provisionally select A** for a first native-backend *trial* at M5,
-implemented only after the reference interpreter and conformance corpus
-are stable, and only once gate G4 (AUD-14) is closed: identifier
-mangling/reserved-name mapping, checked helpers valid in all optimization
-modes, sandboxed least-privilege compiler invocation, and an explicit
-call-depth enforcement strategy. Kept behind the ICIR backend interface so
-B or C can replace it without touching the frontend, HIR, Agent IR, or
-verifier. Generated Zig is an internal artifact, never a public interface.
-"Zig compiled it" is never treated as evidence of SAY-level correctness;
-the shared conformance corpus is. If G4 cannot be satisfied, this ADR must
-be revisited before M5 proceeds.
+**Adopt A** for the first native backend at M5, with the G4 safety
+specification (position-based mangling with no user identifiers
+emitted, checked helpers valid in all optimization modes, sandboxed
+least-privilege compiler invocation, call-depth/limit enforcement via
+runtime counters fed by explicit ICIR charge instructions, per-process
+arena memory, and the interim exit contract) defined in
+`docs/architecture/g4-backend-decision.md`. Kept behind the ICIR
+backend interface so B or C can replace it without touching the
+frontend, HIR, Agent IR, or verifier. Generated Zig is an internal
+artifact, never a public interface. "Zig compiled it" is never treated
+as evidence of SAY-level correctness; the shared conformance corpus
+(differential vs the interpreter) is.
 
 ## Consequences
 
@@ -57,17 +60,25 @@ maintained for whichever backend survives.
 
 Explicitly not decided: that A is the long-term backend; any performance
 expectation. Logical limit *accounting* is decided (type-system §8);
-physical enforcement is part of G4.
+physical enforcement for strategy A is decided in the G4 record
+(charge instructions + runtime counters).
+
+## Resolved at G4
+
+- Generated-code structure: one generated file per program, runtime
+  helpers as private declarations in the same file, state-machine
+  dispatch per function, deterministic emission (G4 record).
+- Exit-code mapping for generated executables: interim 0/3/4 contract
+  (G4 record); the M7 CLI may remap.
+- Native memory strategy: per-process arena freed on every exit path
+  (G4 record; resolves type-system §6.3's deferral for the backend).
 
 ## Unresolved questions
 
-- Generated-code structure: one file per program? inlining of runtime
-  helpers? deterministic output guarantees? (Assigned: G4 spec, M5 entry.)
 - Compile-time budget for the backend on corpus-scale programs.
   (Assigned: G5 cost model, before M6; measured at M5.)
 - Benchmark protocol (workloads, baselines — interpreter, hand-written
   Zig equivalent, C equivalent) before any optimization claims.
-  (Assigned: G5, before M6; first suite at M7.)
-- Exit-code and signal behavior mapping for native programs. (Assigned: M5.)
-- When, if ever, B becomes worth its cost; trigger criteria. (Assigned:
-  post-M5 review.)
+  (Assigned: G5, before M6; first suite at M8.)
+- When, if ever, B or C becomes worth its cost; trigger criteria
+  recorded in the G4 decision. (Assigned: post-M5 review.)

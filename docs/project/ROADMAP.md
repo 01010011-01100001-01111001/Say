@@ -78,8 +78,8 @@ current snapshot.
   tests.
 - **Acceptance criteria:** Corpus lowers and verifies; corrupted graphs
   rejected per invariant; spans survive for trappable operations.
-- **Current status:** **In Progress** — lowering + verifier implemented
-  on `feat/m4-icir` (pending review/merge; issue #15).
+- **Current status:** **Completed** — merged in PR #21 (issue #15
+  closed).
 
 ## M5 — Native Backend
 
@@ -93,7 +93,9 @@ current snapshot.
   interpreter-vs-native harness.
 - **Acceptance criteria:** Full corpus matches outputs, error kinds, and
   configured logical limits; deterministic generated source.
-- **Current status:** Not Started (gated).
+- **Current status:** **In Progress (gate)** — G4 decision drafted on
+  `docs/g4-decision` (Strategy A generated-Zig adopted; pending
+  review/merge); implementation follows on its own branch (issue #16).
 
 ## M6 — Optimization Engine
 
@@ -143,7 +145,7 @@ current snapshot.
 ## Dependency summary
 
 ```text
-Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 ✓ ──► M4 ──► M5 (G4)
+Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 ✓ ──► M4 ✓ ──► M5 (G4)
                                                 │            └──► M6 (G5, needs M4/M2)
                                                 └────► M7 ──► M8
 ```

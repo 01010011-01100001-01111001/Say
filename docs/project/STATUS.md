@@ -11,17 +11,16 @@ predictable execution semantics, and no AI dependency at runtime.
 
 ## Current Milestone
 
-- **Milestone ID:** M4
-- **Name:** Internal Compiler IR and Verification
-- **Status:** In Progress — ICIR lowering + structural verifier
-  implemented on `feat/m4-icir` (pending review/merge). M3 completed
-  (PR #11/#12/#13/#14); M2 completed (PR #8/#9/#10); M1 completed
-  (PR #6/#7)
-- **Objective:** Deterministic lowering Typed HIR → ICIR (basic blocks,
-  explicit terminators, effect annotations, spans) with a structural
-  verifier for the overview §6 invariants; the HIR interpreter remains
-  the semantic oracle. See `docs/architecture/implementation-roadmap.md`
-  (M4), ADR-0004, and overview §§5–6.
+- **Milestone ID:** M5
+- **Name:** Native Backend
+- **Status:** In Progress — G4 decision drafted on `docs/g4-decision`
+  (pending review/merge; closes the gate). M4 completed (PR #21);
+  M3 completed (PR #11/#12/#13/#14); M2 completed (PR #8/#9/#10);
+  M1 completed (PR #6/#7)
+- **Objective:** Native executables matching interpreter semantics via
+  the G4-decided generated-Zig backend (ADR-0002 as amended), behind
+  the ICIR backend interface. See `docs/architecture/g4-backend-decision.md`
+  and `docs/architecture/implementation-roadmap.md` (M5).
 
 ## Completed Work
 
@@ -57,7 +56,8 @@ exact logical resource accounting (PR #10). M2 is complete.
 | M3 strict JSON parser + structural schema decoding | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #12 |
 | M3 semantic validator/import to Typed HIR | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #13 |
 | M3 canonical exporter + round-trip corpus | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #14 |
-| M4 ICIR lowering + structural verifier | Hasan Mohamed | `feat/m4-icir` | In Progress — implemented, pending review/merge (issue #15) |
+| M4 ICIR lowering + structural verifier | Hasan Mohamed | `feat/m4-icir` | Completed — merged in PR #21 (issue #15 closed) |
+| M5 gate G4 backend decision | Hasan Mohamed | `docs/g4-decision` | In Progress — decision drafted (Strategy A adopted), pending review/merge |
 
 ## Pending Decisions
 
@@ -66,7 +66,7 @@ exact logical resource accounting (PR #10). M2 is complete.
 | G1: Agent IR machine-readable schema (AUD-06) | Agent IR design §14; ADR-0003 | Closed — `schema-v0.1.schema.json` + gates record (this branch) |
 | G2: Agent IR identifier stability and merge policy (AUD-07) | Agent IR design §14; ADR-0003 | Closed — caller-id preservation + explicit merge mapping (gates record) |
 | G3: Agent host protocol, permissions, report schema (AUD-11) | Agent IR design §14 | Closed for M3 parts — Level 0/1 permissions + envelopes (gates record); Level 2/report detail remain gated to M5/M6 |
-| G4: Generated-Zig backend safety and isolation (AUD-14) | ADR-0002; overview §8 | Before M5 |
+| G4: Generated-Zig backend safety and isolation (AUD-14) | ADR-0002; overview §8 | Closed by `g4-backend-decision.md` on merge (Strategy A adopted; C11 rejected for M5) |
 | G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Before M6 |
 | Numeric resource-limit profile defaults (accounting model is settled) | Type-system §§8, 10; Agent IR §10 | Confirmed at M2 — `eval.default_limits` (steps 1,000,000; call_depth 1024; input/output 1 MiB; text 16 MiB) |
 | ICIR operation set and effect-summary placement | ADR-0004 | M4 design |
@@ -75,28 +75,25 @@ exact logical resource accounting (PR #10). M2 is complete.
 
 ## Blockers
 
-- **No blocker for drafting the M3 gates.** M2 is complete and merged;
-  the gate questions are enumerated in Agent IR design §14. Gates
-  G1–G3 themselves block M3 *implementation* until their decisions are
-  recorded and reviewed.
-- Gates G1–G3 block M3 (Agent IR implementation), G4 blocks M5 (native
-  backend), and G5 blocks M6 (optimization). These are scheduled gates, not
-  stalls on the current milestone.
+- **No blocker for M5 once this G4 decision merges.** Gates G1–G3 are
+  closed (M3 complete); G4 closes with this change; G5 blocks M6
+  (optimization) only. These are scheduled gates, not stalls on the
+  current milestone.
 
 ## Next Step
 
-Review and merge the M4 ICIR slice (`feat/m4-icir`: deterministic
-HIR→ICIR lowering with mutable-slot registers, explicit terminators,
-effect annotations, and span preservation, plus the §6 structural
-verifier). Then close the G4 backend-safety decision (issue #16)
-before any M5 native-backend implementation. Continuous
+Review and merge the G4 decision (`docs/g4-decision`: Strategy A
+generated-Zig adopted with mangling, checked-helper, sandbox, and
+limit-enforcement specifications; ADR-0002 amended to Accepted). Then
+start M5 implementation on its own branch: ICIR charge instructions,
+Zig emitter + runtime helpers, sandboxed invocation, and the
+interpreter-vs-native differential harness (issue #16). Continuous
 `zig build --fuzz` currently fails in the Zig 0.17.1 harness
 (corrupted coverage file) before running tests; tracked in issue #20.
 
 ## Last Updated
 
-2026-12-15 — M3 completed and merged (PR #11 gates, #12 parser, #13
-validator, #14 exporter; versioning decision recorded — remain `0.1`
-until `1.0` criteria). M4 ICIR slice implemented on `feat/m4-icir`
-(pending review/merge; issue #15). Remaining roadmap filed as issues
-#15–#20.
+2026-12-15 — M3 completed and merged (PR #11–#14). M4 completed and
+merged (PR #21; issue #15 closed). G4 decision drafted on
+`docs/g4-decision` (Strategy A adopted, ADR-0002 amended; pending
+review/merge). Remaining roadmap tracked in issues #16–#20.
