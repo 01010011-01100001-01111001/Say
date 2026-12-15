@@ -25,6 +25,29 @@ pub const ValDiagCode = enum {
     invalid_json,
     limit_exceeded,
     schema_violation,
+    duplicate_identifier,
+    duplicate_function_name,
+    binding_name_matches_function,
+    undeclared_symbol,
+    undeclared_function,
+    redeclaration_in_same_scope,
+    assignment_to_immutable,
+    type_mismatch,
+    operand_type_mismatch,
+    argument_count_mismatch,
+    argument_type_mismatch,
+    result_type_mismatch,
+    return_outside_function,
+    return_in_procedure,
+    return_type_mismatch,
+    function_may_fall_off_end,
+    break_outside_loop,
+    continue_outside_loop,
+    unreachable_statement,
+    procedure_used_as_value,
+    expression_statement_not_call,
+    integer_literal_out_of_range,
+    span_inconsistent,
 
     pub fn asStr(self: ValDiagCode) []const u8 {
         return switch (self) {
@@ -34,6 +57,29 @@ pub const ValDiagCode = enum {
             .invalid_json => "SAY-VAL-004",
             .limit_exceeded => "SAY-VAL-005",
             .schema_violation => "SAY-VAL-006",
+            .duplicate_identifier => "SAY-VAL-007",
+            .duplicate_function_name => "SAY-VAL-008",
+            .binding_name_matches_function => "SAY-VAL-009",
+            .undeclared_symbol => "SAY-VAL-010",
+            .undeclared_function => "SAY-VAL-011",
+            .redeclaration_in_same_scope => "SAY-VAL-012",
+            .assignment_to_immutable => "SAY-VAL-013",
+            .type_mismatch => "SAY-VAL-014",
+            .operand_type_mismatch => "SAY-VAL-015",
+            .argument_count_mismatch => "SAY-VAL-016",
+            .argument_type_mismatch => "SAY-VAL-017",
+            .result_type_mismatch => "SAY-VAL-018",
+            .return_outside_function => "SAY-VAL-019",
+            .return_in_procedure => "SAY-VAL-020",
+            .return_type_mismatch => "SAY-VAL-021",
+            .function_may_fall_off_end => "SAY-VAL-022",
+            .break_outside_loop => "SAY-VAL-023",
+            .continue_outside_loop => "SAY-VAL-024",
+            .unreachable_statement => "SAY-VAL-025",
+            .procedure_used_as_value => "SAY-VAL-026",
+            .expression_statement_not_call => "SAY-VAL-027",
+            .integer_literal_out_of_range => "SAY-VAL-028",
+            .span_inconsistent => "SAY-VAL-029",
         };
     }
 };
@@ -1278,6 +1324,686 @@ fn findInvalidUtf8(src: []const u8) ?usize {
 }
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Semantic validator: AgentDocument → Typed HIR (design §8).
+//
+// Enforces exactly the rules the source checker enforces (design §8.1:
+// the duplication is deliberate so neither front door can become a
+// loophole into the other's semantics), plus the document-only rules:
+// identifier uniqueness, `result_type` recomputation against every
+// declared type, the range of integer strings, span internal
+// consistency, and the semantic nesting-depth limit (256). On any
+// diagnostic there is no HIR, mirroring the source checker.
+
+const eval = @import("eval.zig");
+const check = @import("check.zig");
+const syntax = @import("syntax.zig");
+
+/// Caller-id correspondence for lossless re-export (G2): operation ids
+/// in validator traversal order (functions in array order, each body
+/// pre-order, then entry statements), symbol ids indexed by internal
+/// HIR symbol id, and function ids indexed by function index. All
+/// slices live in the HIR arena owned by the import outcome.
+pub const ExportMap = struct {
+    op_ids: []const []const u8,
+    symbol_ids: []const []const u8,
+    function_ids: []const []const u8,
+};
+
+pub const ImportOutcome = struct {
+    hir: ?check.HirProgram,
+    diagnostics: std.ArrayList(ValDiagnostic) = .empty,
+    export_map: ?ExportMap = null,
+
+    pub fn deinit(self: *ImportOutcome, allocator: Allocator) void {
+        if (self.hir) |*program| program.deinit();
+        self.diagnostics.deinit(allocator);
+    }
+
+    pub fn hasErrors(self: *const ImportOutcome) bool {
+        return self.diagnostics.items.len > 0;
+    }
+};
+
+const zero_span: Span = .{
+    .start = 0,
+    .end = 0,
+    .line = 0,
+    .column = 0,
+    .end_line = 0,
+    .end_column = 0,
+};
+
+fn hirTypeOf(agent_type: AgentType) check.HirType {
+    return switch (agent_type) {
+        .integer => .integer,
+        .boolean => .boolean,
+        .text => .text,
+        .unit => .unit,
+    };
+}
+
+const VSymbol = struct {
+    internal_id: u32,
+    ty: check.HirType,
+    mutable: bool,
+};
+
+const VScope = struct {
+    by_symbol: std.StringHashMap(VSymbol),
+    names: std.StringHashMap(void),
+    is_function_boundary: bool,
+};
+
+const VFuncSig = struct {
+    return_type: AgentType,
+    param_types: []AgentType,
+};
+
+const Validator = struct {
+    gpa: Allocator,
+    arena: Allocator,
+    diagnostics: *std.ArrayList(ValDiagnostic),
+    doc: *const AgentDocument,
+    functions_by_id: std.StringHashMap(usize),
+    functions_by_name: std.StringHashMap(usize),
+    sigs: std.ArrayList(VFuncSig),
+    seen_op_ids: std.StringHashMap(void),
+    seen_symbols_global: std.StringHashMap(void),
+    scopes: std.ArrayList(VScope),
+    next_symbol: u32 = 0,
+    current_return_type: ?AgentType = null,
+    loop_depth: usize = 0,
+    op_ids: std.ArrayList([]const u8),
+    symbol_ids: std.ArrayList([]const u8),
+
+    fn addDiag(self: *Validator, code: ValDiagCode, span: Span, message: []const u8) Allocator.Error!void {
+        try self.diagnostics.append(self.gpa, .{ .code = code, .span = span, .message = message });
+    }
+
+    fn stmtSpan(stmt: *const AgentStmt) Span {
+        return stmt.span orelse zero_span;
+    }
+
+    fn exprSpan(expr: *const AgentExpr) Span {
+        return expr.span orelse zero_span;
+    }
+
+    fn recordOpId(self: *Validator, id: []const u8, span: Span) Allocator.Error!bool {
+        if (self.seen_op_ids.contains(id)) {
+            try self.addDiag(.duplicate_identifier, span, "duplicate operation id");
+            return false;
+        }
+        try self.seen_op_ids.put(id, {});
+        try self.op_ids.append(self.arena, id);
+        return true;
+    }
+
+    fn checkSpanConsistency(self: *Validator, span: Span) Allocator.Error!void {
+        const bad = span.end < span.start or
+            span.end_line < span.line or
+            (span.end_line == span.line and span.end_column < span.column);
+        if (bad) {
+            try self.addDiag(.span_inconsistent, span, "span positions are internally inconsistent");
+        }
+    }
+
+    fn pushScope(self: *Validator, is_boundary: bool) Allocator.Error!void {
+        try self.scopes.append(self.arena, .{
+            .by_symbol = std.StringHashMap(VSymbol).init(self.arena),
+            .names = std.StringHashMap(void).init(self.arena),
+            .is_function_boundary = is_boundary,
+        });
+    }
+
+    fn popScope(self: *Validator) void {
+        self.scopes.shrinkRetainingCapacity(self.scopes.items.len - 1);
+    }
+
+    fn currentScope(self: *Validator) *VScope {
+        return &self.scopes.items[self.scopes.items.len - 1];
+    }
+
+    fn lookupSymbol(self: *const Validator, symbol: []const u8) ?VSymbol {
+        var index = self.scopes.items.len;
+        while (index > 0) {
+            index -= 1;
+            const scope = self.scopes.items[index];
+            if (scope.by_symbol.get(symbol)) |info| return info;
+            if (scope.is_function_boundary) break;
+        }
+        return null;
+    }
+
+    /// Declares a binding after the name/symbol checks. Returns the
+    /// internal symbol id, or null (diagnostics already recorded).
+    fn declareBinding(
+        self: *Validator,
+        caller_symbol: []const u8,
+        name: []const u8,
+        ty: check.HirType,
+        mutable: bool,
+        span: Span,
+    ) Allocator.Error!?u32 {
+        if (self.seen_symbols_global.contains(caller_symbol)) {
+            try self.addDiag(.duplicate_identifier, span, "duplicate symbol id");
+            return null;
+        }
+        if (self.functions_by_name.contains(name)) {
+            try self.addDiag(.binding_name_matches_function, span, "variable name matches a defined function");
+            return null;
+        }
+        if (self.currentScope().names.contains(name)) {
+            try self.addDiag(.redeclaration_in_same_scope, span, "redeclaration of a name in the same scope");
+            return null;
+        }
+        try self.seen_symbols_global.put(caller_symbol, {});
+        try self.currentScope().names.put(name, {});
+        const id = self.next_symbol;
+        self.next_symbol += 1;
+        try self.symbol_ids.append(self.arena, caller_symbol);
+        try self.currentScope().by_symbol.put(caller_symbol, .{
+            .internal_id = id,
+            .ty = ty,
+            .mutable = mutable,
+        });
+        return id;
+    }
+
+    fn definitelyExitsBlock(stmts: []const AgentStmt) bool {
+        for (stmts) |*stmt| {
+            if (definitelyExitsStmt(stmt)) return true;
+        }
+        return false;
+    }
+
+    fn definitelyExitsStmt(stmt: *const AgentStmt) bool {
+        return switch (stmt.kind) {
+            .return_stmt, .stop_stmt => true,
+            .if_stmt => |v| v.else_body.len > 0 and
+                definitelyExitsBlock(v.then_body) and
+                definitelyExitsBlock(v.else_body),
+            else => false,
+        };
+    }
+
+    fn newHirExpr(self: *Validator, ty: check.HirType, span: Span, kind: check.HirExpr.Kind) Allocator.Error!*check.HirExpr {
+        const expr = try self.arena.create(check.HirExpr);
+        expr.* = .{ .ty = ty, .span = span, .kind = kind };
+        return expr;
+    }
+
+    fn collectSignatures(self: *Validator) Allocator.Error!void {
+        var seen_function_ids: std.StringHashMap(void) = std.StringHashMap(void).init(self.arena);
+        for (self.doc.functions, 0..) |func, index| {
+            if (seen_function_ids.contains(func.id)) {
+                try self.addDiag(.duplicate_identifier, zero_span, "duplicate function id");
+            } else {
+                try seen_function_ids.put(func.id, {});
+                try self.functions_by_id.put(func.id, index);
+            }
+            if (self.functions_by_name.contains(func.name)) {
+                try self.addDiag(.duplicate_function_name, zero_span, "duplicate function name");
+            } else {
+                try self.functions_by_name.put(func.name, index);
+            }
+            var param_types: std.ArrayList(AgentType) = .empty;
+            for (func.params) |param| try param_types.append(self.arena, param.ty);
+            try self.sigs.append(self.arena, .{
+                .return_type = func.result_type,
+                .param_types = try param_types.toOwnedSlice(self.arena),
+            });
+        }
+    }
+
+    fn validateFunction(self: *Validator, func: AgentFunction) Allocator.Error!check.HirFunc {
+        const saved_return = self.current_return_type;
+        const saved_loops = self.loop_depth;
+        defer self.current_return_type = saved_return;
+        defer self.loop_depth = saved_loops;
+        self.current_return_type = func.result_type;
+        self.loop_depth = 0;
+
+        try self.pushScope(true);
+        defer self.popScope();
+
+        var params: std.ArrayList(check.HirParam) = .empty;
+        errdefer params.deinit(self.arena);
+        for (func.params) |param| {
+            const internal = try self.declareBinding(param.symbol, param.name, hirTypeOf(param.ty), false, zero_span);
+            try params.append(self.arena, .{
+                .symbol = internal orelse 0,
+                .name = param.name,
+                .ty = hirTypeOf(param.ty),
+                .span = zero_span,
+            });
+        }
+
+        const body = try self.validateStmtList(func.body, 1);
+        if (func.result_type != .unit and !definitelyExitsBlock(func.body)) {
+            try self.addDiag(.function_may_fall_off_end, zero_span, "function with a non-unit result type may fall off the end of its body");
+        }
+        return .{
+            .name = func.name,
+            .name_span = zero_span,
+            .params = try params.toOwnedSlice(self.arena),
+            .return_type = hirTypeOf(func.result_type),
+            .body = body,
+            .span = zero_span,
+        };
+    }
+
+    fn validateStmtList(self: *Validator, stmts: []const AgentStmt, depth: usize) Allocator.Error![]check.HirStmt {
+        var out: std.ArrayList(check.HirStmt) = .empty;
+        errdefer out.deinit(self.arena);
+        if (depth > 256) {
+            const span = if (stmts.len > 0) stmtSpan(&stmts[0]) else zero_span;
+            try self.addDiag(.limit_exceeded, span, "document nesting exceeds the depth limit");
+            return try out.toOwnedSlice(self.arena);
+        }
+        var exited = false;
+        for (stmts) |*stmt| {
+            if (exited) {
+                try self.addDiag(.unreachable_statement, stmtSpan(stmt), "unreachable statement after a definitely-exiting statement");
+            }
+            if (try self.validateStmt(stmt, depth)) |hir_stmt| {
+                try out.append(self.arena, hir_stmt);
+            }
+            if (!exited and definitelyExitsStmt(stmt)) exited = true;
+        }
+        return try out.toOwnedSlice(self.arena);
+    }
+
+    fn validateStmt(self: *Validator, stmt: *const AgentStmt, depth: usize) Allocator.Error!?check.HirStmt {
+        if (stmt.span) |span| try self.checkSpanConsistency(span);
+        _ = try self.recordOpId(stmt.id, stmtSpan(stmt));
+        switch (stmt.kind) {
+            .let_stmt => |*v| {
+                const value = (try self.validateExpr(&v.value, depth + 1, false)) orelse return null;
+                const resolved_ty: check.HirType = if (v.declared_type) |declared| hirTypeOf(declared) else value.ty;
+                if (v.declared_type != null and value.ty != resolved_ty) {
+                    try self.addDiag(.type_mismatch, value.span, "initializer type does not match the declared type");
+                    return null;
+                }
+                const internal = (try self.declareBinding(v.symbol, v.name, resolved_ty, v.mutable, stmtSpan(stmt))) orelse return null;
+                return .{ .let_binding = .{
+                    .symbol = internal,
+                    .mutable = v.mutable,
+                    .name = v.name,
+                    .ty = resolved_ty,
+                    .value = value,
+                    .span = stmtSpan(stmt),
+                } };
+            },
+            .set_stmt => |*v| {
+                const info = self.lookupSymbol(v.symbol) orelse {
+                    try self.addDiag(.undeclared_symbol, stmtSpan(stmt), "assignment to an undeclared symbol");
+                    return null;
+                };
+                if (!info.mutable) {
+                    try self.addDiag(.assignment_to_immutable, stmtSpan(stmt), "assignment to an immutable binding");
+                    return null;
+                }
+                const value = (try self.validateExpr(&v.value, depth + 1, false)) orelse return null;
+                if (value.ty != info.ty) {
+                    try self.addDiag(.type_mismatch, value.span, "assigned value type does not match the binding type");
+                    return null;
+                }
+                return .{ .set = .{
+                    .symbol = info.internal_id,
+                    .name = v.symbol,
+                    .value = value,
+                    .span = stmtSpan(stmt),
+                } };
+            },
+            .say => |*v| {
+                const value = (try self.validateExpr(&v.value, depth + 1, false)) orelse return null;
+                if (value.ty == .unit) {
+                    try self.addDiag(.type_mismatch, value.span, "'say' cannot print a unit value");
+                    return null;
+                }
+                return .{ .say = .{ .value = value, .span = stmtSpan(stmt) } };
+            },
+            .expression_statement => |*v| {
+                if (v.value.kind != .call) {
+                    try self.addDiag(.expression_statement_not_call, stmtSpan(stmt), "expression_statement value must be a call");
+                    _ = try self.validateExpr(&v.value, depth + 1, false);
+                    return null;
+                }
+                const call = (try self.validateExpr(&v.value, depth + 1, true)) orelse return null;
+                return .{ .call_stmt = .{ .call = call, .span = stmtSpan(stmt) } };
+            },
+            .if_stmt => |*v| {
+                const condition = (try self.validateExpr(&v.condition, depth + 1, false)) orelse return null;
+                if (condition.ty != .boolean) {
+                    try self.addDiag(.type_mismatch, condition.span, "'if' condition must be boolean");
+                    return null;
+                }
+                try self.pushScope(false);
+                const then_body = try self.validateStmtList(v.then_body, depth + 1);
+                self.popScope();
+                try self.pushScope(false);
+                const else_body = try self.validateStmtList(v.else_body, depth + 1);
+                self.popScope();
+                return .{ .if_stmt = .{
+                    .condition = condition,
+                    .then_body = then_body,
+                    .else_body = else_body,
+                    .span = stmtSpan(stmt),
+                } };
+            },
+            .while_stmt => |*v| {
+                const condition = (try self.validateExpr(&v.condition, depth + 1, false)) orelse return null;
+                if (condition.ty != .boolean) {
+                    try self.addDiag(.type_mismatch, condition.span, "'while' condition must be boolean");
+                    return null;
+                }
+                self.loop_depth += 1;
+                defer self.loop_depth -= 1;
+                try self.pushScope(false);
+                const body = try self.validateStmtList(v.body, depth + 1);
+                self.popScope();
+                return .{ .while_stmt = .{ .condition = condition, .body = body, .span = stmtSpan(stmt) } };
+            },
+            .repeat_stmt => |*v| {
+                const count = (try self.validateExpr(&v.count, depth + 1, false)) orelse return null;
+                if (count.ty != .integer) {
+                    try self.addDiag(.type_mismatch, count.span, "'repeat' count must be integer");
+                    return null;
+                }
+                self.loop_depth += 1;
+                defer self.loop_depth -= 1;
+                try self.pushScope(false);
+                const body = try self.validateStmtList(v.body, depth + 1);
+                self.popScope();
+                return .{ .repeat_stmt = .{ .count = count, .body = body, .span = stmtSpan(stmt) } };
+            },
+            .return_stmt => |*v| {
+                const value = (try self.validateExpr(&v.value, depth + 1, false)) orelse return null;
+                const return_type = self.current_return_type orelse {
+                    try self.addDiag(.return_outside_function, stmtSpan(stmt), "'return' outside a function");
+                    return null;
+                };
+                if (return_type == .unit) {
+                    try self.addDiag(.return_in_procedure, stmtSpan(stmt), "'return' in a procedure with unit result type");
+                    return null;
+                }
+                if (value.ty != hirTypeOf(return_type)) {
+                    try self.addDiag(.return_type_mismatch, value.span, "return value type does not match the function result type");
+                    return null;
+                }
+                return .{ .return_stmt = .{ .value = value, .span = stmtSpan(stmt) } };
+            },
+            .stop_stmt => return .{ .stop_stmt = .{ .span = stmtSpan(stmt) } },
+            .break_stmt => {
+                if (self.loop_depth == 0) {
+                    try self.addDiag(.break_outside_loop, stmtSpan(stmt), "'break' outside a loop body");
+                    return null;
+                }
+                return .{ .break_stmt = .{ .span = stmtSpan(stmt) } };
+            },
+            .continue_stmt => {
+                if (self.loop_depth == 0) {
+                    try self.addDiag(.continue_outside_loop, stmtSpan(stmt), "'continue' outside a loop body");
+                    return null;
+                }
+                return .{ .continue_stmt = .{ .span = stmtSpan(stmt) } };
+            },
+        }
+    }
+
+    fn checkDeclared(self: *Validator, expr: *const AgentExpr, recomputed: check.HirType) Allocator.Error!bool {
+        if (hirTypeOf(expr.declared_result_type) != recomputed) {
+            try self.addDiag(.result_type_mismatch, exprSpan(expr), "declared result_type does not match the recomputed type");
+            return false;
+        }
+        return true;
+    }
+
+    fn validateExpr(self: *Validator, expr: *const AgentExpr, depth: usize, allow_unit: bool) Allocator.Error!?*check.HirExpr {
+        if (expr.span) |span| try self.checkSpanConsistency(span);
+        _ = try self.recordOpId(expr.id, exprSpan(expr));
+        if (depth > 256) {
+            try self.addDiag(.limit_exceeded, exprSpan(expr), "document nesting exceeds the depth limit");
+            return null;
+        }
+        switch (expr.kind) {
+            .integer_literal => |v| {
+                const parsed = std.fmt.parseInt(i64, v.value, 10) catch {
+                    try self.addDiag(.integer_literal_out_of_range, exprSpan(expr), "integer literal is outside the signed 64-bit range");
+                    return null;
+                };
+                if (!try self.checkDeclared(expr, .integer)) return null;
+                return try self.newHirExpr(.integer, exprSpan(expr), .{ .integer = .{ .value = parsed } });
+            },
+            .text_literal => |v| {
+                if (!try self.checkDeclared(expr, .text)) return null;
+                return try self.newHirExpr(.text, exprSpan(expr), .{ .text = .{ .value = v.value } });
+            },
+            .boolean_literal => |v| {
+                if (!try self.checkDeclared(expr, .boolean)) return null;
+                return try self.newHirExpr(.boolean, exprSpan(expr), .{ .boolean = .{ .value = v.value } });
+            },
+            .variable => |v| {
+                const info = self.lookupSymbol(v.symbol) orelse {
+                    try self.addDiag(.undeclared_symbol, exprSpan(expr), "reference to an undeclared or out-of-scope symbol");
+                    return null;
+                };
+                if (!try self.checkDeclared(expr, info.ty)) return null;
+                return try self.newHirExpr(info.ty, exprSpan(expr), .{ .name = .{
+                    .symbol = info.internal_id,
+                    .name = v.symbol,
+                } });
+            },
+            .read_text => {
+                if (!try self.checkDeclared(expr, .text)) return null;
+                return try self.newHirExpr(.text, exprSpan(expr), .{ .read_text = .{} });
+            },
+            .call => |v| {
+                const func_index = self.functions_by_id.get(v.function) orelse {
+                    for (v.args) |*arg| _ = try self.validateExpr(arg, depth + 1, false);
+                    try self.addDiag(.undeclared_function, exprSpan(expr), "call to an undeclared function id");
+                    return null;
+                };
+                const sig = self.sigs.items[func_index];
+                var hir_args: std.ArrayList(*check.HirExpr) = .empty;
+                errdefer hir_args.deinit(self.arena);
+                var any_bad = false;
+                for (v.args) |*arg| {
+                    if (try self.validateExpr(arg, depth + 1, false)) |hir_arg| {
+                        try hir_args.append(self.arena, hir_arg);
+                    } else {
+                        any_bad = true;
+                    }
+                }
+                if (any_bad) return null;
+                if (sig.return_type == .unit and !allow_unit) {
+                    try self.addDiag(.procedure_used_as_value, exprSpan(expr), "procedure (unit) call used as a value");
+                    return null;
+                }
+                if (v.args.len != sig.param_types.len) {
+                    try self.addDiag(.argument_count_mismatch, exprSpan(expr), "argument count does not match the function definition");
+                    return null;
+                }
+                const owned_args = try hir_args.toOwnedSlice(self.arena);
+                for (owned_args, sig.param_types) |hir_arg, expected| {
+                    if (hir_arg.ty != hirTypeOf(expected)) {
+                        try self.addDiag(.argument_type_mismatch, hir_arg.span, "argument type does not match the parameter type");
+                        return null;
+                    }
+                }
+                if (!try self.checkDeclared(expr, hirTypeOf(sig.return_type))) return null;
+                return try self.newHirExpr(hirTypeOf(sig.return_type), exprSpan(expr), .{ .call = .{
+                    .function = func_index,
+                    .callee = v.function,
+                    .args = owned_args,
+                } });
+            },
+            .binary => |v| {
+                const left = (try self.validateExpr(v.left, depth + 1, false)) orelse return null;
+                const right = (try self.validateExpr(v.right, depth + 1, false)) orelse return null;
+                const recomputed: ?check.HirType = switch (v.operator) {
+                    .add => blk: {
+                        if (left.ty == .integer and right.ty == .integer) break :blk .integer;
+                        if (left.ty == .text and right.ty == .text) break :blk .text;
+                        break :blk null;
+                    },
+                    .sub, .mul, .div, .mod => blk: {
+                        if (left.ty == .integer and right.ty == .integer) break :blk .integer;
+                        break :blk null;
+                    },
+                    .eq, .ne => blk: {
+                        if (left.ty == right.ty and left.ty != .unit) break :blk .boolean;
+                        break :blk null;
+                    },
+                    .lt, .gt, .le, .ge => blk: {
+                        const ok = (left.ty == .integer and right.ty == .integer) or
+                            (left.ty == .text and right.ty == .text);
+                        if (ok) break :blk .boolean;
+                        break :blk null;
+                    },
+                    .logic_and, .logic_or => blk: {
+                        if (left.ty == .boolean and right.ty == .boolean) break :blk .boolean;
+                        break :blk null;
+                    },
+                };
+                const result_type = recomputed orelse {
+                    try self.addDiag(.operand_type_mismatch, exprSpan(expr), "binary operand types do not match the operator");
+                    return null;
+                };
+                if (!try self.checkDeclared(expr, result_type)) return null;
+                const hir_op: syntax.BinaryOp = switch (v.operator) {
+                    .add => .add,
+                    .sub => .sub,
+                    .mul => .mul,
+                    .div => .div,
+                    .mod => .mod,
+                    .eq => .eq,
+                    .ne => .ne,
+                    .lt => .lt,
+                    .le => .le,
+                    .gt => .gt,
+                    .ge => .ge,
+                    .logic_and => .logic_and,
+                    .logic_or => .logic_or,
+                };
+                return try self.newHirExpr(result_type, exprSpan(expr), .{ .binary = .{
+                    .op = hir_op,
+                    .left = left,
+                    .right = right,
+                    .op_span = exprSpan(expr),
+                } });
+            },
+            .unary => |v| {
+                const operand = (try self.validateExpr(v.operand, depth + 1, false)) orelse return null;
+                const recomputed: ?check.HirType = switch (v.operator) {
+                    .negate => if (operand.ty == .integer) .integer else null,
+                    .logical_not => if (operand.ty == .boolean) .boolean else null,
+                };
+                const result_type = recomputed orelse {
+                    try self.addDiag(.operand_type_mismatch, exprSpan(expr), "unary operand type does not match the operator");
+                    return null;
+                };
+                if (!try self.checkDeclared(expr, result_type)) return null;
+                const hir_op: syntax.UnaryOp = switch (v.operator) {
+                    .negate => .negate,
+                    .logical_not => .logical_not,
+                };
+                return try self.newHirExpr(result_type, exprSpan(expr), .{ .unary = .{
+                    .op = hir_op,
+                    .operand = operand,
+                } });
+            },
+        }
+    }
+};
+
+/// Validates a decoded Agent IR document and imports it to Typed HIR.
+///
+/// On any diagnostic the HIR is `null` (mirroring the source checker).
+/// On success the returned `ExportMap` preserves every caller id for
+/// lossless re-export (G2).
+pub fn importDocument(allocator: Allocator, doc: *const AgentDocument) !ImportOutcome {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    errdefer arena.deinit();
+    const arena_alloc = arena.allocator();
+
+    var diagnostics: std.ArrayList(ValDiagnostic) = .empty;
+    errdefer diagnostics.deinit(allocator);
+
+    var validator = Validator{
+        .gpa = allocator,
+        .arena = arena_alloc,
+        .diagnostics = &diagnostics,
+        .doc = doc,
+        .functions_by_id = std.StringHashMap(usize).init(arena_alloc),
+        .functions_by_name = std.StringHashMap(usize).init(arena_alloc),
+        .sigs = .empty,
+        .seen_op_ids = std.StringHashMap(void).init(arena_alloc),
+        .seen_symbols_global = std.StringHashMap(void).init(arena_alloc),
+        .scopes = .empty,
+        .op_ids = .empty,
+        .symbol_ids = .empty,
+    };
+    errdefer validator.sigs.deinit(arena_alloc);
+    errdefer validator.scopes.deinit(arena_alloc);
+    errdefer validator.op_ids.deinit(arena_alloc);
+    errdefer validator.symbol_ids.deinit(arena_alloc);
+
+    try validator.collectSignatures();
+
+    var items: std.ArrayList(check.HirItem) = .empty;
+    errdefer items.deinit(arena_alloc);
+
+    for (doc.functions) |func| {
+        const hir_func = try validator.validateFunction(func);
+        try items.append(arena_alloc, .{ .function = hir_func });
+    }
+
+    try validator.pushScope(false);
+    const entry = try validator.validateStmtList(doc.entry, 0);
+    validator.popScope();
+    for (entry) |stmt| {
+        try items.append(arena_alloc, .{ .statement = stmt });
+    }
+
+    if (diagnostics.items.len > 0) {
+        arena.deinit();
+        return .{ .hir = null, .diagnostics = diagnostics, .export_map = null };
+    }
+
+    const owned_items = try items.toOwnedSlice(arena_alloc);
+    var functions: std.ArrayList(*check.HirFunc) = .empty;
+    errdefer functions.deinit(arena_alloc);
+    for (owned_items, 0..) |*item, i| {
+        if (item.* == .function) {
+            try functions.append(arena_alloc, &owned_items[i].function);
+        }
+    }
+    const owned_functions = try functions.toOwnedSlice(arena_alloc);
+    check.computeEffects(owned_functions);
+
+    var function_ids: std.ArrayList([]const u8) = .empty;
+    errdefer function_ids.deinit(arena_alloc);
+    for (doc.functions) |func| try function_ids.append(arena_alloc, func.id);
+
+    const export_map = ExportMap{
+        .op_ids = try validator.op_ids.toOwnedSlice(arena_alloc),
+        .symbol_ids = try validator.symbol_ids.toOwnedSlice(arena_alloc),
+        .function_ids = try function_ids.toOwnedSlice(arena_alloc),
+    };
+
+    return .{
+        .hir = .{
+            .arena = arena,
+            .items = owned_items,
+            .functions = owned_functions,
+        },
+        .diagnostics = diagnostics,
+        .export_map = export_map,
+    };
+}
+
 // Tests: design §11 documents decode cleanly; strict-JSON rejections
 // (duplicate keys, lone surrogates, trailing data, limits); closed-schema
 // structural rejections. Semantic validation is the next M3 slice.
@@ -1481,6 +2207,242 @@ test "seeded mutations of a valid document never crash the parser/decoder" {
         for (outcome.diagnostics.items) |diag| {
             try std.testing.expect(diag.span.start <= diag.span.end);
             try std.testing.expect(diag.span.end <= len);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Validator tests: import to Typed HIR, semantic rejections mirroring the
+// source checker, and execution equivalence through the interpreter.
+
+const ImportedUnit = struct {
+    parsed: ParseOutcome,
+    imported: ImportOutcome,
+
+    fn deinit(self: *ImportedUnit) void {
+        self.imported.deinit(std.testing.allocator);
+        self.parsed.deinit(std.testing.allocator);
+    }
+};
+
+fn importSource(src: []const u8) !ImportedUnit {
+    const parsed = try parseDocument(std.testing.allocator, src);
+    errdefer {
+        var copy = parsed;
+        copy.deinit(std.testing.allocator);
+    }
+    try std.testing.expectEqual(@as(usize, 0), parsed.diagnostics.items.len);
+    const imported = try importDocument(std.testing.allocator, &parsed.document.?);
+    return .{ .parsed = parsed, .imported = imported };
+}
+
+fn expectCleanImport(src: []const u8) !ImportedUnit {
+    var unit = try importSource(src);
+    if (unit.imported.diagnostics.items.len != 0) {
+        for (unit.imported.diagnostics.items) |diag| {
+            std.debug.print("unexpected validator diagnostic {s} at {d}:{d}: {s}\n", .{ diag.code.asStr(), diag.span.line, diag.span.column, diag.message });
+        }
+        unit.deinit();
+        return error.TestUnexpectedResult;
+    }
+    try std.testing.expect(unit.imported.hir != null);
+    try std.testing.expect(unit.imported.export_map != null);
+    return unit;
+}
+
+fn expectImportCode(src: []const u8, code: ValDiagCode) !void {
+    var unit = try importSource(src);
+    defer unit.deinit();
+    try std.testing.expect(unit.imported.hir == null);
+    for (unit.imported.diagnostics.items) |diag| {
+        if (diag.code == code) return;
+    }
+    std.debug.print("expected validator diagnostic {s} for document starting: {s}\n", .{ code.asStr(), src[0..@min(src.len, 80)] });
+    return error.TestUnexpectedResult;
+}
+
+fn runImported(src: []const u8, stdin: []const u8) !eval.RunResult {
+    var unit = try expectCleanImport(src);
+    defer unit.deinit();
+    return try eval.run(std.testing.allocator, &unit.imported.hir.?, .{ .stdin = stdin });
+}
+
+const greet_doc =
+    "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"greet\",\"functions\":[" ++
+    "{\"id\":\"fn-greet\",\"name\":\"greet\",\"params\":[{\"symbol\":\"p-name\",\"name\":\"name\",\"type\":\"text\"}]," ++
+    "\"result_type\":\"text\",\"body\":[{\"kind\":\"return\",\"id\":\"op-000010\"," ++
+    "\"value\":{\"kind\":\"binary\",\"id\":\"op-000011\",\"operator\":\"+\"," ++
+    "\"left\":{\"kind\":\"text_literal\",\"id\":\"op-000012\",\"value\":\"Hello, \",\"result_type\":\"text\"}," ++
+    "\"right\":{\"kind\":\"variable\",\"id\":\"op-000013\",\"symbol\":\"p-name\",\"result_type\":\"text\"}," ++
+    "\"result_type\":\"text\"}}]}]," ++
+    "\"entry\":[{\"kind\":\"say\",\"id\":\"op-000001\"," ++
+    "\"value\":{\"kind\":\"call\",\"id\":\"op-000002\",\"function\":\"fn-greet\"," ++
+    "\"args\":[{\"kind\":\"text_literal\",\"id\":\"op-000003\",\"value\":\"Ada\",\"result_type\":\"text\"}],\"result_type\":\"text\"}}]}";
+
+test "validator imports hello and greet documents; execution matches source twins" {
+    var hello_run = try runImported(hello_doc, "");
+    defer hello_run.deinit();
+    try std.testing.expectEqual(eval.Outcome.completed, hello_run.outcome);
+    try std.testing.expectEqualStrings("Hello, World!\n", hello_run.stdout);
+
+    var greet_run = try runImported(greet_doc, "");
+    defer greet_run.deinit();
+    try std.testing.expectEqual(eval.Outcome.completed, greet_run.outcome);
+    try std.testing.expectEqualStrings("Hello, Ada\n", greet_run.stdout);
+}
+
+test "validator: duplicate ids and names" {
+    // Duplicate operation id (two says sharing op-1):
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[" ++
+            "{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-2\",\"value\":\"1\",\"result_type\":\"integer\"}}," ++
+            "{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-3\",\"value\":\"2\",\"result_type\":\"integer\"}}]}",
+        .duplicate_identifier,
+    );
+    // Duplicate function name:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[" ++
+            "{\"id\":\"fn-a\",\"name\":\"same\",\"params\":[],\"result_type\":\"unit\",\"body\":[]}," ++
+            "{\"id\":\"fn-b\",\"name\":\"same\",\"params\":[],\"result_type\":\"unit\",\"body\":[]}],\"entry\":[]}",
+        .duplicate_function_name,
+    );
+    // Variable named like a function:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[" ++
+            "{\"id\":\"fn-f\",\"name\":\"f\",\"params\":[],\"result_type\":\"unit\",\"body\":[]}]," ++
+            "\"entry\":[{\"kind\":\"let\",\"id\":\"op-1\",\"name\":\"f\",\"symbol\":\"s-1\",\"mutable\":false,\"declared_type\":null," ++
+            "\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-2\",\"value\":\"1\",\"result_type\":\"integer\"}}]}",
+        .binding_name_matches_function,
+    );
+}
+
+test "validator: scope, mutability, and reference rules" {
+    // Undeclared symbol:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[" ++
+            "{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"variable\",\"id\":\"op-2\",\"symbol\":\"s-missing\",\"result_type\":\"integer\"}}]}",
+        .undeclared_symbol,
+    );
+    // Set on immutable binding:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[" ++
+            "{\"kind\":\"let\",\"id\":\"op-1\",\"name\":\"x\",\"symbol\":\"s-x\",\"mutable\":false,\"declared_type\":null," ++
+            "\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-2\",\"value\":\"1\",\"result_type\":\"integer\"}}," ++
+            "{\"kind\":\"set\",\"id\":\"op-3\",\"symbol\":\"s-x\",\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-4\",\"value\":\"2\",\"result_type\":\"integer\"}}]}",
+        .assignment_to_immutable,
+    );
+    // Undeclared function id:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[" ++
+            "{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"call\",\"id\":\"op-2\",\"function\":\"fn-nope\",\"args\":[],\"result_type\":\"integer\"}}]}",
+        .undeclared_function,
+    );
+}
+
+test "validator: result_type recomputation and operand rules" {
+    // Binary declares boolean but operands are integers:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[" ++
+            "{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"binary\",\"id\":\"op-2\",\"operator\":\"+\"," ++
+            "\"left\":{\"kind\":\"integer_literal\",\"id\":\"op-3\",\"value\":\"1\",\"result_type\":\"integer\"}," ++
+            "\"right\":{\"kind\":\"integer_literal\",\"id\":\"op-4\",\"value\":\"2\",\"result_type\":\"integer\"},\"result_type\":\"boolean\"}}]}",
+        .result_type_mismatch,
+    );
+    // Operand type mismatch (integer + boolean):
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[" ++
+            "{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"binary\",\"id\":\"op-2\",\"operator\":\"+\"," ++
+            "\"left\":{\"kind\":\"integer_literal\",\"id\":\"op-3\",\"value\":\"1\",\"result_type\":\"integer\"}," ++
+            "\"right\":{\"kind\":\"boolean_literal\",\"id\":\"op-4\",\"value\":true,\"result_type\":\"boolean\"},\"result_type\":\"integer\"}}]}",
+        .operand_type_mismatch,
+    );
+    // Integer literal out of signed 64-bit range:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[" ++
+            "{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-2\",\"value\":\"9223372036854775808\",\"result_type\":\"integer\"}}]}",
+        .integer_literal_out_of_range,
+    );
+}
+
+test "validator: control, return, procedure, and span rules" {
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[{\"kind\":\"break\",\"id\":\"op-1\"}]}",
+        .break_outside_loop,
+    );
+    // Returning function that may fall off the end:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[" ++
+            "{\"id\":\"fn-f\",\"name\":\"f\",\"params\":[],\"result_type\":\"integer\",\"body\":[" ++
+            "{\"kind\":\"say\",\"id\":\"op-9\",\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-10\",\"value\":\"1\",\"result_type\":\"integer\"}}]}],\"entry\":[]}",
+        .function_may_fall_off_end,
+    );
+    // Procedure call used as a value inside say:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[" ++
+            "{\"id\":\"fn-p\",\"name\":\"proc\",\"params\":[],\"result_type\":\"unit\",\"body\":[]}]," ++
+            "\"entry\":[{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"call\",\"id\":\"op-2\",\"function\":\"fn-p\",\"args\":[],\"result_type\":\"unit\"}}]}",
+        .procedure_used_as_value,
+    );
+    // expression_statement wrapping a non-call:
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[" ++
+            "{\"kind\":\"expression_statement\",\"id\":\"op-1\",\"value\":{\"kind\":\"text_literal\",\"id\":\"op-2\",\"value\":\"x\",\"result_type\":\"text\"}}]}",
+        .expression_statement_not_call,
+    );
+    // Internally inconsistent span (end before start):
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[" ++
+            "{\"kind\":\"say\",\"id\":\"op-1\",\"span\":{\"source_id\":\"main.say\",\"line\":3,\"column\":9,\"end_line\":3,\"end_column\":2,\"byte_offset\":10,\"byte_end\":12}," ++
+            "\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-2\",\"value\":\"1\",\"result_type\":\"integer\"}}]}",
+        .span_inconsistent,
+    );
+}
+
+test "validator: semantic nesting depth limit is enforced without crashing" {
+    var buf: std.ArrayList(u8) = .empty;
+    defer buf.deinit(std.testing.allocator);
+    try buf.appendSlice(std.testing.allocator, "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[{\"kind\":\"say\",\"id\":\"op-0\",\"value\":");
+    for (0..300) |i| {
+        const chunk = try std.fmt.allocPrint(std.testing.allocator, "{{\"kind\":\"unary\",\"id\":\"op-{d}\",\"operator\":\"not\",\"operand\":", .{i + 1});
+        defer std.testing.allocator.free(chunk);
+        try buf.appendSlice(std.testing.allocator, chunk);
+    }
+    try buf.appendSlice(std.testing.allocator, "{\"kind\":\"boolean_literal\",\"id\":\"op-leaf\",\"value\":true,\"result_type\":\"boolean\"}");
+    for (0..300) |_| try buf.appendSlice(std.testing.allocator, ",\"result_type\":\"boolean\"}");
+    try buf.appendSlice(std.testing.allocator, "}]}");
+    try expectImportCode(buf.items, .limit_exceeded);
+}
+
+test "validator: seeded mutations of a valid document never crash the importer" {
+    var state: u64 = 0xD1B5_4A32_D192_ED03;
+    const nextRand = struct {
+        fn f(s: *u64) u64 {
+            s.* = s.* *% 6364136223846793005 +% 1442695040888963407;
+            return s.* >> 33;
+        }
+    }.f;
+    const alphabet = "abc01\"{}[],:.-+e \\uD8";
+    for (0..300) |iter| {
+        var buf: [768]u8 = undefined;
+        @memcpy(buf[0..greet_doc.len], greet_doc);
+        var len = greet_doc.len;
+        const mutations = nextRand(&state) % 4;
+        for (0..mutations) |_| {
+            if (len == 0) break;
+            const pos: usize = @intCast(nextRand(&state) % @as(u64, @intCast(len)));
+            buf[pos] = alphabet[@intCast(nextRand(&state) % alphabet.len)];
+        }
+        if (iter % 3 == 0) {
+            len = @intCast(nextRand(&state) % @as(u64, @intCast(len + 1)));
+        }
+        var parsed = try parseDocument(std.testing.allocator, buf[0..len]);
+        defer parsed.deinit(std.testing.allocator);
+        if (parsed.document) |*doc| {
+            var imported = try importDocument(std.testing.allocator, doc);
+            defer imported.deinit(std.testing.allocator);
+            if (imported.diagnostics.items.len > 0) {
+                try std.testing.expect(imported.hir == null);
+            }
         }
     }
 }

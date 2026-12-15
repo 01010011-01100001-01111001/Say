@@ -718,7 +718,7 @@ fn walkStmtEffects(func: *HirFunc, functions: []*HirFunc, stmt: *const HirStmt) 
     }
 }
 
-fn computeEffects(functions: []*HirFunc) void {
+pub fn computeEffects(functions: []*HirFunc) void {
     // Monotonic fixpoint: effects only ever flip false → true, bounded
     // by two bits per function, so this terminates even with recursion.
     var changed = true;
