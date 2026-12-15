@@ -78,7 +78,10 @@ close before M3 implementation or any stability claim.
 
 ## Still open
 
-- Governance of version bumps and the criteria for `1.0` (design §13).
-  (Assigned: M3 exit.)
+- Governance of version bumps and the criteria for `1.0` (design §13):
+  decided at M3 exit — remain at `0.1` (only supported version) until
+  the `1.0` criteria in the gates decision record are all met (public
+  API at M7, stable Level 1 bindings, reviewed usage data, migration
+  path); see `gates-decision-record.md` §M3 exit versioning decision.
 - Profile limit values (design §10) pending usage data. (Assigned: M3,
   revisited at M7.)

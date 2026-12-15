@@ -2004,6 +2004,513 @@ pub fn importDocument(allocator: Allocator, doc: *const AgentDocument) !ImportOu
     };
 }
 
+// ---------------------------------------------------------------------------
+// Canonical exporter: Typed HIR → Agent IR document (design §7).
+//
+// Deterministic serialization: keys sorted lexicographically at every
+// level, arrays in semantic order, two-space indentation, LF endings,
+// exactly one trailing newline, minimal string escapes, raw UTF-8 for
+// non-ASCII. Two modes: canonical (fresh `op-`/`sym-`/`fn-` ids in
+// §7 traversal order — functions first, then entry) and preserving
+// (caller ids from an `ExportMap` are reused verbatim, per G2).
+// Spans are emitted when a `source_id` option is supplied and the node
+// carries a real (non-zero) span; `let` exports its resolved type as
+// `declared_type` because HIR retains the resolved type, not whether
+// an annotation was written.
+
+pub const ExportOptions = struct {
+    program_id: []const u8 = "say-program",
+    source_id: ?[]const u8 = null,
+    preserve_ids: ?*const ExportMap = null,
+};
+
+pub const ExportResult = struct {
+    arena: std.heap.ArenaAllocator,
+    bytes: []u8,
+
+    pub fn deinit(self: *ExportResult) void {
+        self.arena.deinit();
+    }
+};
+
+const Exporter = struct {
+    arena: Allocator,
+    options: ExportOptions,
+    op_counter: usize = 0,
+    sym_counter: usize = 0,
+    symbols: std.AutoHashMap(u32, []const u8),
+    function_ids: []const []const u8,
+
+    fn nextOpId(self: *Exporter) Allocator.Error![]const u8 {
+        const index = self.op_counter;
+        self.op_counter += 1;
+        if (self.options.preserve_ids) |map| {
+            if (index < map.op_ids.len) return map.op_ids[index];
+        }
+        return try std.fmt.allocPrint(self.arena, "op-{d:0>6}", .{index + 1});
+    }
+
+    fn symbolId(self: *Exporter, internal: u32) Allocator.Error![]const u8 {
+        if (self.symbols.get(internal)) |existing| return existing;
+        const assigned: []const u8 = blk: {
+            if (self.options.preserve_ids) |map| {
+                if (internal < map.symbol_ids.len and map.symbol_ids[internal].len > 0) {
+                    break :blk map.symbol_ids[internal];
+                }
+            }
+            self.sym_counter += 1;
+            break :blk try std.fmt.allocPrint(self.arena, "sym-{d:0>6}", .{self.sym_counter});
+        };
+        try self.symbols.put(internal, assigned);
+        return assigned;
+    }
+
+    fn strValue(self: *Exporter, text: []const u8) Allocator.Error!*JsonValue {
+        const value = try self.arena.create(JsonValue);
+        value.* = .{
+            .span = zero_span,
+            .kind = .{ .string = text },
+        };
+        return value;
+    }
+
+    fn boolValue(self: *Exporter, flag: bool) Allocator.Error!*JsonValue {
+        const value = try self.arena.create(JsonValue);
+        value.* = .{ .span = zero_span, .kind = .{ .boolean = flag } };
+        return value;
+    }
+
+    fn nullValue(self: *Exporter) Allocator.Error!*JsonValue {
+        const value = try self.arena.create(JsonValue);
+        value.* = .{ .span = zero_span, .kind = .{ .null_value = .{} } };
+        return value;
+    }
+
+    fn numberValue(self: *Exporter, number: u64) Allocator.Error!*JsonValue {
+        const value = try self.arena.create(JsonValue);
+        value.* = .{
+            .span = zero_span,
+            .kind = .{ .number = try std.fmt.allocPrint(self.arena, "{d}", .{number}) },
+        };
+        return value;
+    }
+
+    fn objectValue(self: *Exporter, entries: []JsonValue.Entry) Allocator.Error!*JsonValue {
+        const value = try self.arena.create(JsonValue);
+        value.* = .{ .span = zero_span, .kind = .{ .object = entries } };
+        return value;
+    }
+
+    fn arrayValue(self: *Exporter, items: []JsonValue) Allocator.Error!*JsonValue {
+        const value = try self.arena.create(JsonValue);
+        value.* = .{ .span = zero_span, .kind = .{ .array = items } };
+        return value;
+    }
+
+    fn typeNameOf(ty: check.HirType) []const u8 {
+        return switch (ty) {
+            .integer => "integer",
+            .boolean => "boolean",
+            .text => "text",
+            .unit => "unit",
+        };
+    }
+
+    fn spanValue(self: *Exporter, span: Span) Allocator.Error!?*JsonValue {
+        const source_id = self.options.source_id orelse return null;
+        if (span.line == 0) return null;
+        var entries: std.ArrayList(JsonValue.Entry) = .empty;
+        errdefer entries.deinit(self.arena);
+        const add = struct {
+            fn f(ex: *Exporter, list: *std.ArrayList(JsonValue.Entry), key: []const u8, val: *JsonValue) Allocator.Error!void {
+                try list.append(ex.arena, .{ .key = key, .key_span = zero_span, .value = val });
+            }
+        }.f;
+        // Keys in lexicographic order (§7).
+        try add(self, &entries, "byte_end", try self.numberValue(span.end));
+        try add(self, &entries, "byte_offset", try self.numberValue(span.start));
+        try add(self, &entries, "column", try self.numberValue(span.column));
+        try add(self, &entries, "end_column", try self.numberValue(span.end_column));
+        try add(self, &entries, "end_line", try self.numberValue(span.end_line));
+        try add(self, &entries, "line", try self.numberValue(span.line));
+        try add(self, &entries, "source_id", try self.strValue(source_id));
+        return try self.objectValue(try entries.toOwnedSlice(self.arena));
+    }
+
+    fn exprValue(self: *Exporter, expr: *const check.HirExpr) Allocator.Error!*JsonValue {
+        const id = try self.nextOpId();
+        var entries: std.ArrayList(JsonValue.Entry) = .empty;
+        errdefer entries.deinit(self.arena);
+        const add = struct {
+            fn f(ex: *Exporter, list: *std.ArrayList(JsonValue.Entry), key: []const u8, val: *JsonValue) Allocator.Error!void {
+                try list.append(ex.arena, .{ .key = key, .key_span = zero_span, .value = val });
+            }
+        }.f;
+        const span = try self.spanValue(expr.span);
+        const rt = try self.strValue(typeNameOf(expr.ty));
+        switch (expr.kind) {
+            .integer => |v| {
+                // Integer literals are decimal strings (§4.2.1).
+                const lit = try self.strValue(try std.fmt.allocPrint(self.arena, "{d}", .{v.value}));
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("integer_literal"));
+                try add(self, &entries, "result_type", rt);
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "value", lit);
+            },
+            .text => |v| {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("text_literal"));
+                try add(self, &entries, "result_type", rt);
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "value", try self.strValue(v.value));
+            },
+            .boolean => |v| {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("boolean_literal"));
+                try add(self, &entries, "result_type", rt);
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "value", try self.boolValue(v.value));
+            },
+            .name => |v| {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("variable"));
+                try add(self, &entries, "result_type", rt);
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "symbol", try self.strValue(try self.symbolId(v.symbol)));
+            },
+            .read_text => {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("read_text"));
+                try add(self, &entries, "result_type", rt);
+                if (span) |s| try add(self, &entries, "span", s);
+            },
+            .call => |v| {
+                var arg_values: std.ArrayList(JsonValue) = .empty;
+                errdefer arg_values.deinit(self.arena);
+                for (v.args) |arg| try arg_values.append(self.arena, (try self.exprValue(arg)).*);
+                try add(self, &entries, "args", try self.arrayValue(try arg_values.toOwnedSlice(self.arena)));
+                try add(self, &entries, "function", try self.strValue(self.function_ids[v.function]));
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("call"));
+                try add(self, &entries, "result_type", rt);
+                if (span) |s| try add(self, &entries, "span", s);
+            },
+            .binary => |v| {
+                const op_text: []const u8 = switch (v.op) {
+                    .add => "+",
+                    .sub => "-",
+                    .mul => "*",
+                    .div => "/",
+                    .mod => "%",
+                    .eq => "==",
+                    .ne => "!=",
+                    .lt => "<",
+                    .le => "<=",
+                    .gt => ">",
+                    .ge => ">=",
+                    .logic_and => "and",
+                    .logic_or => "or",
+                };
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("binary"));
+                try add(self, &entries, "left", try self.exprValue(v.left));
+                try add(self, &entries, "operator", try self.strValue(op_text));
+                try add(self, &entries, "result_type", rt);
+                try add(self, &entries, "right", try self.exprValue(v.right));
+                if (span) |s| try add(self, &entries, "span", s);
+            },
+            .unary => |v| {
+                const op_text: []const u8 = switch (v.op) {
+                    .negate => "-",
+                    .logical_not => "not",
+                };
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("unary"));
+                try add(self, &entries, "operand", try self.exprValue(v.operand));
+                try add(self, &entries, "operator", try self.strValue(op_text));
+                try add(self, &entries, "result_type", rt);
+                if (span) |s| try add(self, &entries, "span", s);
+            },
+        }
+        return try self.objectValue(try entries.toOwnedSlice(self.arena));
+    }
+
+    fn stmtListValue(self: *Exporter, stmts: []const check.HirStmt) Allocator.Error!*JsonValue {
+        var items: std.ArrayList(JsonValue) = .empty;
+        errdefer items.deinit(self.arena);
+        for (stmts) |*stmt| {
+            try items.append(self.arena, (try self.stmtValue(stmt)).*);
+        }
+        return try self.arrayValue(try items.toOwnedSlice(self.arena));
+    }
+
+    fn stmtValue(self: *Exporter, stmt: *const check.HirStmt) Allocator.Error!*JsonValue {
+        const id = try self.nextOpId();
+        var entries: std.ArrayList(JsonValue.Entry) = .empty;
+        errdefer entries.deinit(self.arena);
+        const add = struct {
+            fn f(ex: *Exporter, list: *std.ArrayList(JsonValue.Entry), key: []const u8, val: *JsonValue) Allocator.Error!void {
+                try list.append(ex.arena, .{ .key = key, .key_span = zero_span, .value = val });
+            }
+        }.f;
+        const span = try self.spanValue(stmt.span());
+        switch (stmt.*) {
+            .let_binding => |*v| {
+                try add(self, &entries, "declared_type", try self.strValue(typeNameOf(v.ty)));
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("let"));
+                try add(self, &entries, "mutable", try self.boolValue(v.mutable));
+                try add(self, &entries, "name", try self.strValue(v.name));
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "symbol", try self.strValue(try self.symbolId(v.symbol)));
+                try add(self, &entries, "value", try self.exprValue(v.value));
+            },
+            .set => |*v| {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("set"));
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "symbol", try self.strValue(try self.symbolId(v.symbol)));
+                try add(self, &entries, "value", try self.exprValue(v.value));
+            },
+            .say => |*v| {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("say"));
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "value", try self.exprValue(v.value));
+            },
+            .call_stmt => |*v| {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("expression_statement"));
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "value", try self.exprValue(v.call));
+            },
+            .if_stmt => |*v| {
+                try add(self, &entries, "condition", try self.exprValue(v.condition));
+                const else_value = if (v.else_body) |body| try self.stmtListValue(body) else try self.arrayValue(&.{});
+                try add(self, &entries, "else", else_value);
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("if"));
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "then", try self.stmtListValue(v.then_body));
+            },
+            .while_stmt => |*v| {
+                try add(self, &entries, "body", try self.stmtListValue(v.body));
+                try add(self, &entries, "condition", try self.exprValue(v.condition));
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("while"));
+                if (span) |s| try add(self, &entries, "span", s);
+            },
+            .repeat_stmt => |*v| {
+                try add(self, &entries, "body", try self.stmtListValue(v.body));
+                try add(self, &entries, "count", try self.exprValue(v.count));
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("repeat"));
+                if (span) |s| try add(self, &entries, "span", s);
+            },
+            .return_stmt => |*v| {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("return"));
+                if (span) |s| try add(self, &entries, "span", s);
+                try add(self, &entries, "value", try self.exprValue(v.value));
+            },
+            .stop_stmt => {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("stop"));
+                if (span) |s| try add(self, &entries, "span", s);
+            },
+            .break_stmt => {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("break"));
+                if (span) |s| try add(self, &entries, "span", s);
+            },
+            .continue_stmt => {
+                try add(self, &entries, "id", try self.strValue(id));
+                try add(self, &entries, "kind", try self.strValue("continue"));
+                if (span) |s| try add(self, &entries, "span", s);
+            },
+        }
+        return try self.objectValue(try entries.toOwnedSlice(self.arena));
+    }
+
+    fn functionValue(self: *Exporter, func: *const check.HirFunc, index: usize) Allocator.Error!*JsonValue {
+        var entries: std.ArrayList(JsonValue.Entry) = .empty;
+        errdefer entries.deinit(self.arena);
+        const add = struct {
+            fn f(ex: *Exporter, list: *std.ArrayList(JsonValue.Entry), key: []const u8, val: *JsonValue) Allocator.Error!void {
+                try list.append(ex.arena, .{ .key = key, .key_span = zero_span, .value = val });
+            }
+        }.f;
+
+        // Params are resolved (and canonical symbol ids assigned)
+        // before the body, matching §7 introduction order.
+        var param_values: std.ArrayList(JsonValue) = .empty;
+        errdefer param_values.deinit(self.arena);
+        for (func.params) |param| {
+            var param_entries: std.ArrayList(JsonValue.Entry) = .empty;
+            errdefer param_entries.deinit(self.arena);
+            try add(self, &param_entries, "name", try self.strValue(param.name));
+            try add(self, &param_entries, "symbol", try self.strValue(try self.symbolId(param.symbol)));
+            try add(self, &param_entries, "type", try self.strValue(typeNameOf(param.ty)));
+            try param_values.append(self.arena, (try self.objectValue(try param_entries.toOwnedSlice(self.arena))).*);
+        }
+        const params_value = try self.arrayValue(try param_values.toOwnedSlice(self.arena));
+        const body_value = try self.stmtListValue(func.body);
+
+        try add(self, &entries, "body", body_value);
+        try add(self, &entries, "id", try self.strValue(self.function_ids[index]));
+        try add(self, &entries, "name", try self.strValue(func.name));
+        try add(self, &entries, "params", params_value);
+        try add(self, &entries, "result_type", try self.strValue(typeNameOf(func.return_type)));
+        return try self.objectValue(try entries.toOwnedSlice(self.arena));
+    }
+};
+
+fn writeJsonString(out: *std.ArrayList(u8), arena: Allocator, text: []const u8) Allocator.Error!void {
+    try out.append(arena, '"');
+    const hex = "0123456789abcdef";
+    for (text) |byte| {
+        switch (byte) {
+            '"' => try out.appendSlice(arena, "\\\""),
+            '\\' => try out.appendSlice(arena, "\\\\"),
+            '\n' => try out.appendSlice(arena, "\\n"),
+            '\r' => try out.appendSlice(arena, "\\r"),
+            '\t' => try out.appendSlice(arena, "\\t"),
+            0x08 => try out.appendSlice(arena, "\\b"),
+            0x0C => try out.appendSlice(arena, "\\f"),
+            else => {
+                if (byte < 0x20) {
+                    var esc: [6]u8 = .{ '\\', 'u', '0', '0', hex[byte >> 4], hex[byte & 0xF] };
+                    try out.appendSlice(arena, &esc);
+                } else {
+                    try out.append(arena, byte);
+                }
+            },
+        }
+    }
+    try out.append(arena, '"');
+}
+
+fn writeIndent(out: *std.ArrayList(u8), arena: Allocator, level: usize) Allocator.Error!void {
+    try out.appendNTimes(arena, ' ', level * 2);
+}
+
+fn writeCanonicalValue(out: *std.ArrayList(u8), arena: Allocator, value: *const JsonValue, level: usize) Allocator.Error!void {
+    switch (value.kind) {
+        .null_value => try out.appendSlice(arena, "null"),
+        .boolean => |flag| try out.appendSlice(arena, if (flag) "true" else "false"),
+        .number => |lexeme| try out.appendSlice(arena, lexeme),
+        .string => |text| try writeJsonString(out, arena, text),
+        .array => |items| {
+            if (items.len == 0) {
+                try out.appendSlice(arena, "[]");
+                return;
+            }
+            try out.append(arena, '[');
+            for (items, 0..) |*item, i| {
+                if (i != 0) try out.append(arena, ',');
+                try out.append(arena, '\n');
+                try writeIndent(out, arena, level + 1);
+                try writeCanonicalValue(out, arena, item, level + 1);
+            }
+            try out.append(arena, '\n');
+            try writeIndent(out, arena, level);
+            try out.append(arena, ']');
+        },
+        .object => |entries| {
+            if (entries.len == 0) {
+                try out.appendSlice(arena, "{}");
+                return;
+            }
+            try out.append(arena, '{');
+            for (entries, 0..) |entry, i| {
+                if (i != 0) try out.append(arena, ',');
+                try out.append(arena, '\n');
+                try writeIndent(out, arena, level + 1);
+                try writeJsonString(out, arena, entry.key);
+                try out.appendSlice(arena, ": ");
+                try writeCanonicalValue(out, arena, entry.value, level + 1);
+            }
+            try out.append(arena, '\n');
+            try writeIndent(out, arena, level);
+            try out.append(arena, '}');
+        },
+    }
+}
+
+/// Exports Typed HIR as a canonical Agent IR document (design §7).
+///
+/// The DOM is built in §7 traversal order (functions in array order,
+/// bodies pre-order, then entry) so canonical id assignment matches
+/// the specification regardless of sorted-key emission order; the
+/// root object itself is then written with sorted keys.
+pub fn exportDocument(allocator: Allocator, hir: *const check.HirProgram, options: ExportOptions) !ExportResult {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    errdefer arena.deinit();
+    const arena_alloc = arena.allocator();
+
+    var function_ids: std.ArrayList([]const u8) = .empty;
+    errdefer function_ids.deinit(arena_alloc);
+    for (hir.functions, 0..) |_, index| {
+        const fid: []const u8 = blk: {
+            if (options.preserve_ids) |map| {
+                if (index < map.function_ids.len) break :blk map.function_ids[index];
+            }
+            break :blk try std.fmt.allocPrint(arena_alloc, "fn-{d:0>6}", .{index + 1});
+        };
+        try function_ids.append(arena_alloc, fid);
+    }
+
+    var exporter = Exporter{
+        .arena = arena_alloc,
+        .options = options,
+        .symbols = std.AutoHashMap(u32, []const u8).init(arena_alloc),
+        .function_ids = try function_ids.toOwnedSlice(arena_alloc),
+    };
+    errdefer exporter.symbols.deinit();
+
+    // Build functions first (id assignment order), then entry.
+    var fn_values: std.ArrayList(JsonValue) = .empty;
+    errdefer fn_values.deinit(arena_alloc);
+    for (hir.functions, 0..) |func, index| {
+        try fn_values.append(arena_alloc, (try exporter.functionValue(func, index)).*);
+    }
+    const functions_value = try exporter.arrayValue(try fn_values.toOwnedSlice(arena_alloc));
+
+    // Entry statements in source order among the items.
+    var entry_stmts: std.ArrayList(check.HirStmt) = .empty;
+    errdefer entry_stmts.deinit(arena_alloc);
+    for (hir.items) |*item| {
+        if (item.* == .statement) try entry_stmts.append(arena_alloc, item.statement);
+    }
+    const entry_value = try exporter.stmtListValue(entry_stmts.items);
+
+    var root_entries: std.ArrayList(JsonValue.Entry) = .empty;
+    errdefer root_entries.deinit(arena_alloc);
+    const addRoot = struct {
+        fn f(ex: *Exporter, list: *std.ArrayList(JsonValue.Entry), key: []const u8, val: *JsonValue) Allocator.Error!void {
+            try list.append(ex.arena, .{ .key = key, .key_span = zero_span, .value = val });
+        }
+    }.f;
+    // Sorted keys: entry, format, functions, program_id, source_id, version.
+    try addRoot(&exporter, &root_entries, "entry", entry_value);
+    try addRoot(&exporter, &root_entries, "format", try exporter.strValue("say-agent-ir"));
+    try addRoot(&exporter, &root_entries, "functions", functions_value);
+    try addRoot(&exporter, &root_entries, "program_id", try exporter.strValue(options.program_id));
+    if (options.source_id) |source_id| {
+        try addRoot(&exporter, &root_entries, "source_id", try exporter.strValue(source_id));
+    }
+    try addRoot(&exporter, &root_entries, "version", try exporter.strValue("0.1"));
+    const root = try exporter.objectValue(try root_entries.toOwnedSlice(arena_alloc));
+
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(arena_alloc);
+    try writeCanonicalValue(&out, arena_alloc, root, 0);
+    try out.append(arena_alloc, '\n');
+    const bytes = try out.toOwnedSlice(arena_alloc);
+    return .{ .arena = arena, .bytes = bytes };
+}
+
 // Tests: design §11 documents decode cleanly; strict-JSON rejections
 // (duplicate keys, lone surrogates, trailing data, limits); closed-schema
 // structural rejections. Semantic validation is the next M3 slice.
@@ -2445,4 +2952,175 @@ test "validator: seeded mutations of a valid document never crash the importer" 
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Exporter tests: source → canonical Agent IR → import → execution
+// round-trips (§11 equivalence), canonical byte stability, caller-id
+// preservation (G2), and string escaping.
+
+const CheckedSourceUnit = struct {
+    lexed: source.LexResult,
+    parsed: syntax.ParseResult,
+    checked: check.CheckResult,
+
+    fn deinit(self: *CheckedSourceUnit) void {
+        self.checked.deinit(std.testing.allocator);
+        self.parsed.deinit(std.testing.allocator);
+        self.lexed.deinit(std.testing.allocator);
+    }
+};
+
+fn checkSourceProgram(src: []const u8) !CheckedSourceUnit {
+    const lexed = try source.lex(std.testing.allocator, src);
+    errdefer {
+        var copy = lexed;
+        copy.deinit(std.testing.allocator);
+    }
+    const parsed = try syntax.parseProgram(std.testing.allocator, lexed.tokens.items);
+    errdefer {
+        var copy = parsed;
+        copy.deinit(std.testing.allocator);
+    }
+    const checked = try check.checkProgram(std.testing.allocator, &parsed.program);
+    try std.testing.expectEqual(@as(usize, 0), checked.diagnostics.items.len);
+    return .{ .lexed = lexed, .parsed = parsed, .checked = checked };
+}
+
+fn evalHir(hir: *const check.HirProgram, stdin: []const u8) !eval.RunResult {
+    return try eval.run(std.testing.allocator, hir, .{ .stdin = stdin });
+}
+
+test "exporter: hello source round-trips source → IR → import → execution" {
+    var unit = try checkSourceProgram(hello_doc_src);
+    defer unit.deinit();
+    var exported = try exportDocument(std.testing.allocator, &unit.checked.hir.?, .{
+        .program_id = "hello-world",
+        .source_id = "main.say",
+    });
+    defer exported.deinit();
+    // Sorted root keys: entry before format, functions after format.
+    const entry_at = std.mem.indexOf(u8, exported.bytes, "\"entry\"").?;
+    const format_at = std.mem.indexOf(u8, exported.bytes, "\"format\"").?;
+    try std.testing.expect(entry_at < format_at);
+    try std.testing.expect(std.mem.indexOf(u8, exported.bytes, "\"op-000001\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, exported.bytes, "\"source_id\": \"main.say\"") != null);
+    try std.testing.expect(std.mem.endsWith(u8, exported.bytes, "}\n"));
+
+    var parsed_doc = try parseDocument(std.testing.allocator, exported.bytes);
+    defer parsed_doc.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 0), parsed_doc.diagnostics.items.len);
+    var imported = try importDocument(std.testing.allocator, &parsed_doc.document.?);
+    defer imported.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 0), imported.diagnostics.items.len);
+    var run_result = try evalHir(&imported.hir.?, "");
+    defer run_result.deinit();
+    try std.testing.expectEqual(eval.Outcome.completed, run_result.outcome);
+    try std.testing.expectEqualStrings("Hello, World!\n", run_result.stdout);
+}
+
+const hello_doc_src = "say \"Hello, World!\"\n";
+const fib_doc_src =
+    "define fib with n as integer returning integer:\n" ++
+    "    if n is less than 2:\n" ++
+    "        return n\n" ++
+    "    return fib(n - 1) + fib(n - 2)\n" ++
+    "\n" ++
+    "say fib(10)\n";
+
+test "exporter: fib round-trip and canonical byte stability" {
+    var unit = try checkSourceProgram(fib_doc_src);
+    defer unit.deinit();
+    var first = try exportDocument(std.testing.allocator, &unit.checked.hir.?, .{
+        .program_id = "fib",
+        .source_id = "main.say",
+    });
+    defer first.deinit();
+    try std.testing.expect(std.mem.indexOf(u8, first.bytes, "\"fn-000001\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, first.bytes, "\"span\"") != null);
+
+    var parsed_doc = try parseDocument(std.testing.allocator, first.bytes);
+    defer parsed_doc.deinit(std.testing.allocator);
+    var imported = try importDocument(std.testing.allocator, &parsed_doc.document.?);
+    defer imported.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 0), imported.diagnostics.items.len);
+
+    var run_result = try evalHir(&imported.hir.?, "");
+    defer run_result.deinit();
+    try std.testing.expectEqualStrings("55\n", run_result.stdout);
+
+    // Re-exporting the imported program with preserved ids is byte-stable.
+    const export_map = imported.export_map.?;
+    var second = try exportDocument(std.testing.allocator, &imported.hir.?, .{
+        .program_id = "fib",
+        .source_id = "main.say",
+        .preserve_ids = &export_map,
+    });
+    defer second.deinit();
+    try std.testing.expectEqualStrings(first.bytes, second.bytes);
+}
+
+test "exporter: caller ids are preserved on re-export (G2)" {
+    var parsed_doc = try parseDocument(std.testing.allocator, greet_doc);
+    defer parsed_doc.deinit(std.testing.allocator);
+    var imported = try importDocument(std.testing.allocator, &parsed_doc.document.?);
+    defer imported.deinit(std.testing.allocator);
+    const export_map = imported.export_map.?;
+    var exported = try exportDocument(std.testing.allocator, &imported.hir.?, .{
+        .program_id = "greet",
+        .preserve_ids = &export_map,
+    });
+    defer exported.deinit();
+    try std.testing.expect(std.mem.indexOf(u8, exported.bytes, "\"fn-greet\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, exported.bytes, "\"op-000010\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, exported.bytes, "\"p-name\"") != null);
+    // The re-exported document parses and imports cleanly again.
+    var reparsed = try parseDocument(std.testing.allocator, exported.bytes);
+    defer reparsed.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 0), reparsed.diagnostics.items.len);
+}
+
+test "exporter: string escaping round-trips quotes, newlines, and non-ASCII" {
+    var src_buf: std.ArrayList(u8) = .empty;
+    defer src_buf.deinit(std.testing.allocator);
+    try src_buf.appendSlice(std.testing.allocator, "say \"a");
+    try src_buf.append(std.testing.allocator, '\\');
+    try src_buf.append(std.testing.allocator, '"');
+    try src_buf.appendSlice(std.testing.allocator, "b");
+    try src_buf.append(std.testing.allocator, '\\');
+    try src_buf.append(std.testing.allocator, 'n');
+    try src_buf.appendSlice(std.testing.allocator, "é\"");
+    try src_buf.append(std.testing.allocator, '\n');
+
+    var unit = try checkSourceProgram(src_buf.items);
+    defer unit.deinit();
+    var exported = try exportDocument(std.testing.allocator, &unit.checked.hir.?, .{});
+    defer exported.deinit();
+    // Minimal escaping: quote and newline escaped, é emitted raw.
+    try std.testing.expect(std.mem.indexOf(u8, exported.bytes, "\\\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, exported.bytes, "\\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, exported.bytes, "é") != null);
+
+    var parsed_doc = try parseDocument(std.testing.allocator, exported.bytes);
+    defer parsed_doc.deinit(std.testing.allocator);
+    var imported = try importDocument(std.testing.allocator, &parsed_doc.document.?);
+    defer imported.deinit(std.testing.allocator);
+    var run_result = try evalHir(&imported.hir.?, "");
+    defer run_result.deinit();
+    try std.testing.expectEqualStrings("a\"b\né\n", run_result.stdout);
+}
+
+test "exporter: INT64_MIN literal exports canonically and round-trips" {
+    var unit = try checkSourceProgram("let m be -9223372036854775807 - 1\nsay m % -1\n");
+    defer unit.deinit();
+    var exported = try exportDocument(std.testing.allocator, &unit.checked.hir.?, .{});
+    defer exported.deinit();
+    try std.testing.expect(std.mem.indexOf(u8, exported.bytes, "\"-9223372036854775808\"") == null); // computed, not a literal
+    var parsed_doc = try parseDocument(std.testing.allocator, exported.bytes);
+    defer parsed_doc.deinit(std.testing.allocator);
+    var imported = try importDocument(std.testing.allocator, &parsed_doc.document.?);
+    defer imported.deinit(std.testing.allocator);
+    var run_result = try evalHir(&imported.hir.?, "");
+    defer run_result.deinit();
+    try std.testing.expectEqualStrings("0\n", run_result.stdout);
 }

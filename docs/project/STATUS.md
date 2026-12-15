@@ -13,11 +13,10 @@ predictable execution semantics, and no AI dependency at runtime.
 
 - **Milestone ID:** M3
 - **Name:** Agent-Native IR
-- **Status:** In Progress — gates G1–G3 closed and merged (PR #11);
-  strict-JSON parser merged (PR #12); semantic validator/import slice
-  implemented on `feat/m3-agent-ir` (pending review/merge); canonical
-  exporter slice follows. M2 completed (PR #8/#9/#10); M1 completed
-  (PR #6/#7)
+- **Status:** In Progress — gates closed (PR #11), parser merged
+  (PR #12), validator merged (PR #13); canonical exporter slice
+  implemented on `feat/m3-agent-ir` (pending review/merge), completing
+  M3 once merged. M2 completed (PR #8/#9/#10); M1 completed (PR #6/#7)
 - **Objective:** Agent-Native IR converging with source at Typed HIR:
   machine-readable schema (closed at G1), strict JSON parsing,
   validator/import to Typed HIR, and canonical exporter. See
@@ -56,7 +55,8 @@ exact logical resource accounting (PR #10). M2 is complete.
 | M2 semantic checker, Typed HIR, reference interpreter | Hasan Mohamed | `feat/m2-semantics` | Completed — checker/HIR merged in PR #8, interpreter in PR #9, resource accounting in PR #10 |
 | M3 entry gates G1–G3 (schema, identifiers, host contract) | Hasan Mohamed | `docs/m3-gates` | Completed — merged in PR #11 |
 | M3 strict JSON parser + structural schema decoding | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #12 |
-| M3 semantic validator/import to Typed HIR | Hasan Mohamed | `feat/m3-agent-ir` | In Progress — implemented, pending review/merge; exporter slice follows |
+| M3 semantic validator/import to Typed HIR | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #13 |
+| M3 canonical exporter + round-trip corpus | Hasan Mohamed | `feat/m3-agent-ir` | In Progress — implemented, pending review/merge; completing M3 once merged |
 
 ## Pending Decisions
 
@@ -84,19 +84,17 @@ exact logical resource accounting (PR #10). M2 is complete.
 
 ## Next Step
 
-Review and merge the M3 validator slice (`feat/m3-agent-ir`: semantic
-validation/import to Typed HIR with the `SAY-VAL-007…029` catalogue —
-uniqueness, scope, `result_type` recomputation, control/return rules,
-integer range, span consistency, nesting depth — plus the G2 export
-map preserving caller ids). Then continue M3 on the same branch: the
-canonical exporter and the §11 round-trip corpus. Continuous
-`zig build --fuzz` currently fails in the Zig 0.17.1 harness
-(corrupted coverage file) before running tests; revisit once that
-works.
+Review and merge the M3 exporter slice (`feat/m3-agent-ir`: canonical
+deterministic Agent IR serialization with G2 caller-id preservation,
+span emission on source export, and source ↔ IR ↔ execution
+round-trip tests), completing M3. Then M4 (ICIR lowering + structural
+verifier) on its own branch. Continuous `zig build --fuzz` currently
+fails in the Zig 0.17.1 harness (corrupted coverage file) before
+running tests; revisit once that works.
 
 ## Last Updated
 
-2026-12-15 — M3 gates G1–G3 closed and merged (PR #11; ADR-0003
-Accepted); strict-JSON parser merged (PR #12). Semantic
-validator/import slice implemented on `feat/m3-agent-ir` (pending
-review/merge); canonical exporter slice follows.
+2026-12-15 — M3 gates closed (PR #11), parser merged (PR #12),
+validator merged (PR #13). Canonical exporter slice implemented on
+`feat/m3-agent-ir` (pending review/merge), completing M3 once merged;
+versioning decision recorded (remain `0.1` until `1.0` criteria).
