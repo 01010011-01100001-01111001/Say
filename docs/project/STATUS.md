@@ -54,15 +54,15 @@ exact logical resource accounting (PR #10). M2 is complete.
 | M1 lexer (source loading, §2.4 lexer, LEX fixtures) | Hasan Mohamed | `feat/m1-lexer` | Completed — merged in PR #6 |
 | M1 parser and AST (full §4 grammar, GR fixtures) | Hasan Mohamed | `feat/m1-parser` | Completed — merged in PR #7 |
 | M2 semantic checker, Typed HIR, reference interpreter | Hasan Mohamed | `feat/m2-semantics` | Completed — checker/HIR merged in PR #8, interpreter in PR #9, resource accounting in PR #10 |
-| M3 entry gates G1–G3 (schema, identifiers, host contract) | Hasan Mohamed | `docs/m3-gates` | In Progress — decision drafting (docs only; no M3 implementation until gates close) |
+| M3 entry gates G1–G3 (schema, identifiers, host contract) | Hasan Mohamed | `docs/m3-gates` | In Progress — draft decisions + machine-readable schema implemented as docs, pending review/merge (gates close on merge; no M3 implementation until then) |
 
 ## Pending Decisions
 
 | Decision | Reference | Due |
 |---|---|---|
-| G1: Agent IR machine-readable schema (AUD-06) | Agent IR design §14; ADR-0003 | Before M3 |
-| G2: Agent IR identifier stability and merge policy (AUD-07) | Agent IR design §14; ADR-0003 | Before M3 |
-| G3: Agent host protocol, permissions, report schema (AUD-11) | Agent IR design §14 | Before M3 / any public API |
+| G1: Agent IR machine-readable schema (AUD-06) | Agent IR design §14; ADR-0003 | Drafted (`schema-v0.1.schema.json` + gates record); closes on merge |
+| G2: Agent IR identifier stability and merge policy (AUD-07) | Agent IR design §14; ADR-0003 | Drafted (gates record); closes on merge |
+| G3: Agent host protocol, permissions, report schema (AUD-11) | Agent IR design §14 | Drafted (gates record); closes on merge for schema/host parts |
 | G4: Generated-Zig backend safety and isolation (AUD-14) | ADR-0002; overview §8 | Before M5 |
 | G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Before M6 |
 | Numeric resource-limit profile defaults (accounting model is settled) | Type-system §§8, 10; Agent IR §10 | Confirmed at M2 — `eval.default_limits` (steps 1,000,000; call_depth 1024; input/output 1 MiB; text 16 MiB) |
@@ -82,15 +82,15 @@ exact logical resource accounting (PR #10). M2 is complete.
 
 ## Next Step
 
-Draft the G1–G3 gate decisions on `docs/m3-gates` (docs/schema only):
-G1 a machine-readable Agent IR schema derived from the design's
-document model; G2 identifier allocation/stability and merge policy;
-G3 the host-operation contract, permission levels, and
-diagnostics/results report schema. Review and record them (ADR-0003
-amendment as needed) before starting M3 validator/import/export
-implementation. Continuous `zig build --fuzz` currently fails in the
-Zig 0.17.1 harness (corrupted coverage file) before running tests;
-revisit once that works.
+Review and merge the drafted G1–G3 gate decisions on
+`docs/m3-gates` (`gates-decision-record.md` +
+`schema-v0.1.schema.json`, validated as Draft 2020-12 against all
+seven complete design examples), amending ADR-0003 to close the gates
+for M3 on merge. Then start M3 implementation (strict JSON parsing,
+validator to Typed HIR, canonical exporter). Continuous
+`zig build --fuzz` currently fails in the Zig 0.17.1 harness
+(corrupted coverage file) before running tests; revisit once that
+works.
 
 ## Last Updated
 
