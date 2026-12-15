@@ -109,9 +109,10 @@ current snapshot.
 - **Expected deliverables:** Optimizer pass + optimization reports.
 - **Acceptance criteria:** Zero semantic differences on differential corpus;
   each accepted transform shows measured benefit within the G5 budget.
-- **Current status:** **In Progress (gate)** — G5 cost model drafted
-  on `docs/m6-g5` (pending review/merge); optimizer remains
-  identity/absent until G5 closes (issue #17).
+- **Current status:** **In Progress (gate closed)** — G5 closed in
+  PR #29; optimizer skeleton + TFOLD-01 implemented on
+  `feat/m6-optimizer` (pending review/merge); DCE-01 follows
+  (issue #17).
 
 ## M7 — Agent Tooling and Sandboxed Execution
 

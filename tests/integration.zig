@@ -151,3 +151,22 @@ test "buildNative timeout kills the compiler and cleans its workspace" {
     } else |_| {}
     try std.testing.expect(!workspace_exists);
 }
+
+test "optimizer is reachable through the library surface" {
+    const alloc = std.testing.allocator;
+    var lexed = try say.source.lex(alloc, "say 40 + 2\n");
+    defer lexed.deinit(alloc);
+    var parsed = try say.syntax.parseProgram(alloc, lexed.tokens.items);
+    defer parsed.deinit(alloc);
+    var checked = try say.check.checkProgram(alloc, &parsed.program);
+    defer checked.deinit(alloc);
+    var lowered = try say.icir.lowerProgram(alloc, &checked.hir.?);
+    defer lowered.deinit();
+    var optimized = try say.optimize.optimize(alloc, std.testing.io, &lowered, .{});
+    defer optimized.deinit();
+    try std.testing.expectEqual(@as(usize, 1), optimized.report.records.len);
+    try std.testing.expectEqualStrings("TFOLD-01", optimized.report.records[0].rule);
+    const json = try optimized.report.toJson(alloc);
+    defer alloc.free(json);
+    try std.testing.expect(std.mem.indexOf(u8, json, "TFOLD-01") != null);
+}

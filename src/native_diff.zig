@@ -8,8 +8,10 @@
 //! trap (stderr = exact kind name), 4 limit exceeded (stderr = exact
 //! limit kind). Any mismatch fails the run.
 //!
-//! Usage: `zig build native-diff [-- --optimize <mode>] [--smoke] [--timeout-ms <n>]`
-//! (`--optimize` ∈ debug | release-safe | release-fast | release-small).
+//! Usage: `zig build native-diff [-- --optimize <mode>] [--smoke] [--optimized] [--timeout-ms <n>]`
+//! (`--optimize` ∈ debug | release-safe | release-fast | release-small;
+//! `--optimized` additionally runs TFOLD-01 over the lowered ICIR
+//! before building, still comparing against the interpreter oracle).
 
 const std = @import("std");
 const say = @import("say");
@@ -171,6 +173,7 @@ pub fn main(init: std.process.Init) !u8 {
 
     var optimize: say.native.OptimizeMode = .debug;
     var smoke = false;
+    var use_optimizer = false;
     var timeout_ms: i64 = 120_000;
     {
         var args = init.minimal.args.iterate();
@@ -178,6 +181,8 @@ pub fn main(init: std.process.Init) !u8 {
         while (args.next()) |arg| {
             if (std.mem.eql(u8, arg, "--smoke")) {
                 smoke = true;
+            } else if (std.mem.eql(u8, arg, "--optimized")) {
+                use_optimizer = true;
             } else if (std.mem.eql(u8, arg, "--optimize")) {
                 const value = args.next() orelse {
                     std.debug.print("missing value for --optimize\n", .{});
@@ -258,9 +263,16 @@ pub fn main(init: std.process.Init) !u8 {
             },
         };
 
-        // 3. Build native executable through the sandboxed build path.
+        // 3. Build native executable through the sandboxed build path
+        //    (optionally over the TFOLD-optimized ICIR).
+        var opt_result: ?say.optimize.OptimizeResult = null;
+        defer if (opt_result) |*o| o.deinit();
+        const build_program: *const say.icir.IcirProgram = if (use_optimizer) blk: {
+            opt_result = try say.optimize.optimize(ca, io, &lowered, .{});
+            break :blk &opt_result.?.program;
+        } else &lowered;
         const exe_path = try std.fs.path.join(ca, &.{ workspace_root, try std.fmt.allocPrint(ca, "exe-{s}", .{case.name}) });
-        const built = try say.native.buildNative(ca, io, &lowered, exe_path, .{
+        const built = try say.native.buildNative(ca, io, build_program, exe_path, .{
             .limits = case.limits,
             .optimize = optimize,
             .workspace_root = workspace_root,

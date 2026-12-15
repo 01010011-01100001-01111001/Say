@@ -45,3 +45,6 @@ jobs:
 
       - name: Differential smoke - interpreter vs native (ReleaseFast)
         run: zig build native-diff -- --optimize release-fast --smoke
+
+      - name: Differential smoke - optimized interpreter vs native (Debug)
+        run: zig build native-diff -- --optimized --smoke
