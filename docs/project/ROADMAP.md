@@ -47,10 +47,10 @@ current snapshot.
   conformance corpus execution.
 - **Acceptance criteria:** Core §13 outputs exact; INT/RES fixtures pass
   including `INT64_MIN % -1 = 0`; depth-limit stops without host crash.
-- **Current status:** **In Progress** — checker/Typed HIR merged
-  (PR #8); interpreter slice implemented on `feat/m2-semantics`
-  (pending review/merge); resource-accounting slice follows (see
-  STATUS.md).
+- **Current status:** **In Progress** — checker/HIR merged (PR #8),
+  interpreter merged (PR #9); resource-accounting slice implemented on
+  `feat/m2-semantics` (pending review/merge), completing M2 once merged
+  (see STATUS.md).
 
 ## M3 — Agent-Native IR
 

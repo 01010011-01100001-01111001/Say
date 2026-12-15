@@ -8,11 +8,14 @@
 //! count is evaluated exactly once. Arithmetic is checked (§7.2),
 //! including the `INT64_MIN % -1 == 0` special case.
 //!
-//! Logical resource accounting (steps/bytes/depth charging) is the
-//! following M2 slice. Until it lands, `RunOptions.max_call_depth`
-//! (default 1024) is a host safety guard so runaway recursion reports
-//! `limit_exceeded` (`call_depth`) instead of crashing the host process;
-//! an unbounded host may pass `null`.
+//! Logical resource accounting follows type-system §8 exactly: every
+//! charge is checked before the event it pays for takes observable
+//! effect, and a limit is exceeded only when a charge would push a
+//! counter *past* its limit (reaching it exactly is allowed). The
+//! bounded reference interpreter runs under `default_limits` (the
+//! proposed profile values of Agent IR design §10, confirmed at M2);
+//! a host may lower them, raise them, or pass all-`null` limits for an
+//! unbounded run.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -48,7 +51,44 @@ pub const RuntimeErrorKind = enum {
     }
 };
 
-pub const LimitKind = enum { call_depth };
+pub const LimitKind = enum {
+    steps,
+    call_depth,
+    input_bytes,
+    text_bytes,
+    output_bytes,
+
+    pub fn asStr(self: LimitKind) []const u8 {
+        return switch (self) {
+            .steps => "steps",
+            .call_depth => "call_depth",
+            .input_bytes => "input_bytes",
+            .text_bytes => "text_bytes",
+            .output_bytes => "output_bytes",
+        };
+    }
+};
+
+/// Logical resource limits (type-system §8). A `null` field means that
+/// counter is unbounded for this run.
+pub const Limits = struct {
+    steps: ?u64 = null,
+    call_depth: ?u32 = null,
+    input_bytes: ?u64 = null,
+    text_bytes: ?u64 = null,
+    output_bytes: ?u64 = null,
+};
+
+/// Bounded-host default profile: the proposed values from Agent IR
+/// design §10, confirmed at M2. Hosts may lower them; raising them or
+/// passing all-`null` limits is an unbounded host choice.
+pub const default_limits: Limits = .{
+    .steps = 1_000_000,
+    .call_depth = 1024,
+    .input_bytes = 1024 * 1024,
+    .text_bytes = 16 * 1024 * 1024,
+    .output_bytes = 1024 * 1024,
+};
 
 pub const Outcome = union(enum) {
     completed,
@@ -59,8 +99,7 @@ pub const Outcome = union(enum) {
 
 pub const RunOptions = struct {
     stdin: []const u8 = "",
-    /// Interim host safety guard (see module docs); `null` = unbounded.
-    max_call_depth: ?u32 = 1024,
+    limits: Limits = default_limits,
 };
 
 pub const RunResult = struct {
@@ -91,17 +130,48 @@ const Interpreter = struct {
     stdout: std.ArrayList(u8),
     stdin: []const u8,
     stdin_pos: usize = 0,
-    max_call_depth: ?u32,
+    limits: Limits,
     depth: u32 = 0,
+    steps: u64 = 0,
+    input_used: u128 = 0,
+    text_used: u128 = 0,
+    output_used: u128 = 0,
     return_value: Value = .unit,
     trap_kind: RuntimeErrorKind = .integer_overflow,
     trap_span: Span = undefined,
+    limit_kind: LimitKind = .steps,
     limit_span: Span = undefined,
 
     fn trap(self: *Interpreter, kind: RuntimeErrorKind, span: Span) ExecError {
         self.trap_kind = kind;
         self.trap_span = span;
         return error.Trap;
+    }
+
+    fn limitExceeded(self: *Interpreter, kind: LimitKind, span: Span) ExecError {
+        self.limit_kind = kind;
+        self.limit_span = span;
+        return error.LimitExceeded;
+    }
+
+    /// Charges one logical step (type-system §8.1), checked before the
+    /// event it pays for. Reaching the limit exactly is allowed.
+    fn chargeStep(self: *Interpreter, span: Span) ExecError!void {
+        if (self.steps < std.math.maxInt(u64)) self.steps += 1;
+        if (self.limits.steps) |limit| {
+            if (self.steps > limit) {
+                return self.limitExceeded(.steps, span);
+            }
+        }
+    }
+
+    fn chargeText(self: *Interpreter, byte_len: usize, span: Span) ExecError!void {
+        self.text_used += byte_len;
+        if (self.limits.text_bytes) |limit| {
+            if (self.text_used > limit) {
+                return self.limitExceeded(.text_bytes, span);
+            }
+        }
     }
 
     fn pushScope(self: *Interpreter, frame: *Frame) ExecError!void {
@@ -141,6 +211,9 @@ const Interpreter = struct {
     }
 
     fn readLine(self: *Interpreter, span: Span) ExecError!Value {
+        // Precedence (§8.3): step charge (done by evalExpr) → input
+        // budget check on the whole next line → consumption → UTF-8
+        // validation → text budget charge on the stripped result.
         if (self.stdin_pos >= self.stdin.len) {
             return self.trap(.unexpected_end_of_input, span);
         }
@@ -148,8 +221,17 @@ const Interpreter = struct {
         var end = start;
         while (end < self.stdin.len and self.stdin[end] != '\n') end += 1;
         const has_newline = end < self.stdin.len;
+        const physical_end = if (has_newline) end + 1 else end;
+        const physical_bytes: u128 = physical_end - start;
+        if (self.limits.input_bytes) |limit| {
+            if (self.input_used + physical_bytes > limit) {
+                return self.limitExceeded(.input_bytes, span);
+            }
+        }
+        self.input_used += physical_bytes;
+        self.stdin_pos = physical_end;
+
         var content_end = end;
-        if (has_newline) self.stdin_pos = end + 1 else self.stdin_pos = end;
         // CRLF: a CR immediately before LF is part of the terminator.
         if (has_newline and content_end > start and self.stdin[content_end - 1] == '\r') {
             content_end -= 1;
@@ -158,6 +240,7 @@ const Interpreter = struct {
         if (!std.unicode.utf8ValidateSlice(line)) {
             return self.trap(.invalid_input_encoding, span);
         }
+        try self.chargeText(line.len, span);
         return .{ .text = line };
     }
 
@@ -167,10 +250,11 @@ const Interpreter = struct {
         args: []Value,
         span: Span,
     ) ExecError!Value {
-        if (self.max_call_depth) |max_depth| {
-            if (self.depth >= max_depth) {
-                self.limit_span = span;
-                return error.LimitExceeded;
+        // The invocation step was already charged by the caller
+        // (§8.3: invocation-step charge, then call-depth check).
+        if (self.limits.call_depth) |max_depth| {
+            if (self.depth + 1 > max_depth) {
+                return self.limitExceeded(.call_depth, span);
             }
         }
         const func = self.program.functions[function_index];
@@ -189,6 +273,10 @@ const Interpreter = struct {
     }
 
     fn evalExpr(self: *Interpreter, frame: *Frame, expr: *check.HirExpr) ExecError!Value {
+        // Pre-order step charge (§8.1): an operator node is charged
+        // before its operands; short-circuited operands are never
+        // evaluated and never charged.
+        try self.chargeStep(expr.span);
         switch (expr.kind) {
             .integer => |v| return .{ .integer = v.value },
             .text => |v| return .{ .text = v.value },
@@ -226,7 +314,7 @@ const Interpreter = struct {
                 }
                 const left = try self.evalExpr(frame, v.left);
                 const right = try self.evalExpr(frame, v.right);
-                return try self.applyBinary(v.op, v.op_span, left, right);
+                return try self.applyBinary(v.op, v.op_span, expr.span, left, right);
             },
             .call => |v| {
                 var values: std.ArrayList(Value) = .empty;
@@ -235,12 +323,15 @@ const Interpreter = struct {
                     try values.append(self.arena, try self.evalExpr(frame, arg));
                 }
                 const owned = try values.toOwnedSlice(self.arena);
+                // Invocation step, charged after the call node and its
+                // arguments, before the callee body (§8.1/§8.3).
+                try self.chargeStep(expr.span);
                 return try self.callFunction(v.function, owned, expr.span);
             },
         }
     }
 
-    fn applyBinary(self: *Interpreter, op: syntax.BinaryOp, op_span: Span, left: Value, right: Value) ExecError!Value {
+    fn applyBinary(self: *Interpreter, op: syntax.BinaryOp, op_span: Span, node_span: Span, left: Value, right: Value) ExecError!Value {
         switch (op) {
             .add => {
                 if (left == .integer and right == .integer) {
@@ -249,7 +340,12 @@ const Interpreter = struct {
                     return .{ .integer = result };
                 }
                 // Text concatenation (§7.4); checker guarantees the types.
-                const joined = try self.arena.alloc(u8, left.text.len + right.text.len);
+                // The logical allocation is charged (overflow-checked
+                // length first) before any allocation is attempted (§8.2).
+                const total_len = std.math.add(usize, left.text.len, right.text.len) catch
+                    return self.limitExceeded(.text_bytes, node_span);
+                try self.chargeText(total_len, node_span);
+                const joined = try self.arena.alloc(u8, total_len);
                 @memcpy(joined[0..left.text.len], left.text);
                 @memcpy(joined[left.text.len..], right.text);
                 return .{ .text = joined };
@@ -317,6 +413,9 @@ const Interpreter = struct {
     }
 
     fn execStmt(self: *Interpreter, frame: *Frame, stmt: *check.HirStmt) ExecError!Flow {
+        // One step per statement execution, charged when it begins
+        // (§8.1); control statements charge once on entry.
+        try self.chargeStep(stmt.span());
         switch (stmt.*) {
             .let_binding => |*v| {
                 const value = try self.evalExpr(frame, v.value);
@@ -330,7 +429,7 @@ const Interpreter = struct {
             },
             .say => |*v| {
                 const value = try self.evalExpr(frame, v.value);
-                try self.writeSay(value);
+                try self.writeSay(value, v.span);
                 return .normal;
             },
             .if_stmt => |*v| {
@@ -353,6 +452,10 @@ const Interpreter = struct {
                 while (true) {
                     const condition = (try self.evalExpr(frame, v.condition)).boolean;
                     if (!condition) break;
+                    // One iteration step after a true condition check,
+                    // before the body (§8.1). The final false check
+                    // charges only its condition nodes.
+                    try self.chargeStep(v.span);
                     try self.pushScope(frame);
                     const flow = self.execBlock(v.body, frame) catch |err| {
                         self.popScope(frame);
@@ -374,6 +477,9 @@ const Interpreter = struct {
                 }
                 var i: i64 = 0;
                 while (i < count) : (i += 1) {
+                    // One step per executed iteration (§8.1); the
+                    // negative-count check already happened above.
+                    try self.chargeStep(v.span);
                     try self.pushScope(frame);
                     const flow = self.execBlock(v.body, frame) catch |err| {
                         self.popScope(frame);
@@ -410,27 +516,29 @@ const Interpreter = struct {
         }
     }
 
-    fn writeSay(self: *Interpreter, value: Value) ExecError!void {
-        switch (value) {
-            .integer => |x| {
-                const rendered = std.fmt.allocPrint(self.arena, "{d}\n", .{x}) catch
-                    return self.trap(.output_failure, .{
-                        .start = 0,
-                        .end = 0,
-                        .line = 0,
-                        .column = 0,
-                        .end_line = 0,
-                        .end_column = 0,
-                    });
-                try self.stdout.appendSlice(self.arena, rendered);
+    fn writeSay(self: *Interpreter, value: Value, span: Span) ExecError!void {
+        // Render the whole `say` (value + newline) first, check the
+        // output budget against it, and only then write (§8.2/§8.3):
+        // an exhausted budget writes nothing for this `say`.
+        const rendered: []const u8 = switch (value) {
+            .integer => |x| std.fmt.allocPrint(self.arena, "{d}\n", .{x}) catch
+                return self.trap(.output_failure, span),
+            .boolean => |b| if (b) "true\n" else "false\n",
+            .text => |t| blk: {
+                const buf = try self.arena.alloc(u8, t.len + 1);
+                @memcpy(buf[0..t.len], t);
+                buf[t.len] = '\n';
+                break :blk buf;
             },
-            .boolean => |b| try self.stdout.appendSlice(self.arena, if (b) "true\n" else "false\n"),
-            .text => |t| {
-                try self.stdout.appendSlice(self.arena, t);
-                try self.stdout.append(self.arena, '\n');
-            },
-            .unit => {},
+            .unit => "",
+        };
+        if (self.limits.output_bytes) |limit| {
+            if (self.output_used + rendered.len > limit) {
+                return self.limitExceeded(.output_bytes, span);
+            }
         }
+        self.output_used += rendered.len;
+        try self.stdout.appendSlice(self.arena, rendered);
     }
 };
 
@@ -448,7 +556,7 @@ pub fn run(allocator: Allocator, program: *const check.HirProgram, options: RunO
         .arena = arena_alloc,
         .stdout = .empty,
         .stdin = options.stdin,
-        .max_call_depth = options.max_call_depth,
+        .limits = options.limits,
     };
     errdefer interp.stdout.deinit(arena_alloc);
 
@@ -464,7 +572,7 @@ pub fn run(allocator: Allocator, program: *const check.HirProgram, options: RunO
             .span = interp.trap_span,
         } },
         error.LimitExceeded => outcome = .{ .limit_exceeded = .{
-            .kind = .call_depth,
+            .kind = interp.limit_kind,
             .span = interp.limit_span,
         } },
         error.OutOfMemory => return error.OutOfMemory,
@@ -490,7 +598,13 @@ const CheckedUnit = struct {
     }
 };
 
-fn runSource(src: []const u8, stdin: []const u8) !struct { unit: CheckedUnit, run: RunResult } {
+const RunOutcome = struct { unit: CheckedUnit, run: RunResult };
+
+fn runSource(src: []const u8, stdin: []const u8) !RunOutcome {
+    return try runSourceOpts(src, .{ .stdin = stdin });
+}
+
+fn runSourceOpts(src: []const u8, options: RunOptions) !RunOutcome {
     const lexed = try source.lex(std.testing.allocator, src);
     errdefer {
         var copy = lexed;
@@ -509,7 +623,7 @@ fn runSource(src: []const u8, stdin: []const u8) !struct { unit: CheckedUnit, ru
     try std.testing.expectEqual(@as(usize, 0), lexed.diagnostics.items.len);
     try std.testing.expectEqual(@as(usize, 0), parsed.diagnostics.items.len);
     try std.testing.expectEqual(@as(usize, 0), checked.diagnostics.items.len);
-    const run_result = try run(std.testing.allocator, &checked.hir.?, .{ .stdin = stdin });
+    const run_result = try run(std.testing.allocator, &checked.hir.?, options);
     return .{ .unit = .{ .lexed = lexed, .parsed = parsed, .checked = checked }, .run = run_result };
 }
 
@@ -519,6 +633,23 @@ fn expectOutput(src: []const u8, stdin: []const u8, expected_stdout: []const u8)
     defer outcome.run.deinit();
     try std.testing.expectEqual(Outcome.completed, outcome.run.outcome);
     try std.testing.expectEqualStrings(expected_stdout, outcome.run.stdout);
+}
+
+fn expectPassWithLimits(src: []const u8, stdin: []const u8, limits: Limits, expected_stdout: []const u8) !void {
+    var outcome = try runSourceOpts(src, .{ .stdin = stdin, .limits = limits });
+    defer outcome.unit.deinit();
+    defer outcome.run.deinit();
+    try std.testing.expectEqual(Outcome.completed, outcome.run.outcome);
+    try std.testing.expectEqualStrings(expected_stdout, outcome.run.stdout);
+}
+
+fn expectLimitWith(src: []const u8, stdin: []const u8, limits: Limits, kind: LimitKind, expected_stdout: []const u8) !void {
+    var outcome = try runSourceOpts(src, .{ .stdin = stdin, .limits = limits });
+    defer outcome.unit.deinit();
+    defer outcome.run.deinit();
+    try std.testing.expectEqualStrings(expected_stdout, outcome.run.stdout);
+    try std.testing.expect(outcome.run.outcome == .limit_exceeded);
+    try std.testing.expectEqual(kind, outcome.run.outcome.limit_exceeded.kind);
 }
 
 fn expectTrap(src: []const u8, stdin: []const u8, kind: RuntimeErrorKind, expected_stdout: []const u8) !void {
@@ -673,6 +804,79 @@ test "runaway recursion reports limit_exceeded instead of crashing the host" {
     defer outcome.run.deinit();
     try std.testing.expect(outcome.run.outcome == .limit_exceeded);
     try std.testing.expectEqual(LimitKind.call_depth, outcome.run.outcome.limit_exceeded.kind);
+}
+
+test "RES fixtures: exact logical accounting at the boundaries" {
+    // RES-01: say + literal = 2 steps; limit 1 stops at the literal
+    // charge with no output, limit 2 passes.
+    try expectLimitWith(hello_src, "", .{ .steps = 1 }, .steps, "");
+    try expectPassWithLimits(hello_src, "", .{ .steps = 2 }, "Hello, World!\n");
+
+    // RES-02: arithmetic example = 8 steps exactly.
+    const arith_src =
+        "mutable count be 40\n" ++
+        "set count to count + 2\n" ++
+        "say count\n";
+    try expectPassWithLimits(arith_src, "", .{ .steps = 8 }, "42\n");
+    try expectLimitWith(arith_src, "", .{ .steps = 7 }, .steps, "");
+
+    // RES-03: repeat x3 example = 21 steps exactly.
+    const repeat3_src =
+        "mutable count be 0\n" ++
+        "repeat 3 times:\n" ++
+        "    set count to count + 1\n" ++
+        "say count\n";
+    try expectPassWithLimits(repeat3_src, "", .{ .steps = 21 }, "3\n");
+    try expectLimitWith(repeat3_src, "", .{ .steps = 20 }, .steps, "");
+
+    // §8.4 input example = 8 steps, 4 input bytes, 24 text bytes.
+    try expectPassWithLimits(input_src, "Ada\n", .{ .steps = 8 }, "Hello, Ada!\n");
+    try expectLimitWith(input_src, "Ada\n", .{ .steps = 7 }, .steps, "");
+
+    // RES-04: text_bytes 24 passes; 23 stops at the outer concat.
+    try expectPassWithLimits(input_src, "Ada\n", .{ .text_bytes = 24 }, "Hello, Ada!\n");
+    try expectLimitWith(input_src, "Ada\n", .{ .text_bytes = 23 }, .text_bytes, "");
+
+    // RES-05: the whole line (4 bytes incl. LF) is measured before
+    // consumption; 3 stops, 4 passes.
+    try expectLimitWith(input_src, "Ada\n", .{ .input_bytes = 3 }, .input_bytes, "");
+    try expectPassWithLimits(input_src, "Ada\n", .{ .input_bytes = 4 }, "Hello, Ada!\n");
+
+    // RES-06: countdown(2) reaches depth 3; limit 2 stops there.
+    const countdown_src =
+        "define countdown with n as integer returning integer:\n" ++
+        "    if n is equal to 0:\n" ++
+        "        return 0\n" ++
+        "    return countdown(n - 1)\n" ++
+        "say countdown(2)\n";
+    try expectLimitWith(countdown_src, "", .{ .call_depth = 2 }, .call_depth, "");
+    try expectPassWithLimits(countdown_src, "", .{ .call_depth = 3 }, "0\n");
+
+    // RES-07: whole-say output check (13 chars + newline = 14).
+    try expectLimitWith(hello_src, "", .{ .output_bytes = 13 }, .output_bytes, "");
+    try expectPassWithLimits(hello_src, "", .{ .output_bytes = 14 }, "Hello, World!\n");
+
+    // RES-08: while/break example = 42 steps exactly.
+    try expectPassWithLimits(while_src, "", .{ .steps = 42 }, "3\n");
+    try expectLimitWith(while_src, "", .{ .steps = 41 }, .steps, "");
+}
+
+test "accounting accumulates and literals charge no text bytes" {
+    // Output bytes accumulate across says; the failing say writes nothing.
+    try expectPassWithLimits("say \"ab\"\nsay \"cd\"\n", "", .{ .output_bytes = 6 }, "ab\ncd\n");
+    try expectLimitWith("say \"ab\"\nsay \"cd\"\n", "", .{ .output_bytes = 5 }, .output_bytes, "ab\n");
+    // Input bytes accumulate across lines, measured before consumption.
+    try expectLimitWith(
+        "let a be read text\nlet b be read text\nsay a + b\n",
+        "ab\ncd\n",
+        .{ .input_bytes = 5 },
+        .input_bytes,
+        "",
+    );
+    // A discarded read result still charges its text bytes at production.
+    try expectLimitWith("let x be read text\nsay \"done\"\n", "Ada\n", .{ .text_bytes = 2 }, .text_bytes, "");
+    // Text literals charge 0 text bytes (§8.2).
+    try expectPassWithLimits("say \"hi\"\n", "", .{ .text_bytes = 0 }, "hi\n");
 }
 
 test "procedures, text rendering, and boolean rendering" {
