@@ -63,8 +63,10 @@ current snapshot.
   gates close.
 - **Acceptance criteria:** Design §11 examples round-trip source ↔ Agent IR ↔
   execution; corrupted documents rejected deterministically.
-- **Current status:** **In Progress (gates)** — G1–G3 decision drafting
-  on `docs/m3-gates`; implementation remains gated until they close.
+- **Current status:** **In Progress** — gates G1–G3 closed and merged
+  (PR #11); strict-JSON/structural parser slice implemented on
+  `feat/m3-agent-ir` (pending review/merge); validator and exporter
+  slices follow (see STATUS.md).
 
 ## M4 — Internal Compiler IR and Verification
 

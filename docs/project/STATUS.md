@@ -13,16 +13,15 @@ predictable execution semantics, and no AI dependency at runtime.
 
 - **Milestone ID:** M3
 - **Name:** Agent-Native IR
-- **Status:** In Progress — entry-gate decision drafting
-  (G1 schema, G2 identifier policy, G3 host contract) on
-  `docs/m3-gates`; M3 implementation does not start until the gates
-  close. M2 completed (PR #8/#9/#10); M1 completed (PR #6/#7)
-- **Objective:** Close the M3 entry gates with recorded decisions —
-  G1 machine-readable Agent IR schema, G2 identifier stability and
-  merge policy, G3 host protocol/permissions/report schema — before
-  any validator/import/export implementation. See
-  `docs/architecture/implementation-roadmap.md` (M3), Agent IR design
-  §14, and ADR-0003.
+- **Status:** In Progress — gates G1–G3 closed and merged (PR #11);
+  strict-JSON + structural-schema parser slice implemented on
+  `feat/m3-agent-ir` (pending review/merge); validator and exporter
+  slices follow. M2 completed (PR #8/#9/#10); M1 completed (PR #6/#7)
+- **Objective:** Agent-Native IR converging with source at Typed HIR:
+  machine-readable schema (closed at G1), strict JSON parsing,
+  validator/import to Typed HIR, and canonical exporter. See
+  `docs/architecture/implementation-roadmap.md` (M3), Agent IR design,
+  and ADR-0003.
 
 ## Completed Work
 
@@ -54,7 +53,8 @@ exact logical resource accounting (PR #10). M2 is complete.
 | M1 lexer (source loading, §2.4 lexer, LEX fixtures) | Hasan Mohamed | `feat/m1-lexer` | Completed — merged in PR #6 |
 | M1 parser and AST (full §4 grammar, GR fixtures) | Hasan Mohamed | `feat/m1-parser` | Completed — merged in PR #7 |
 | M2 semantic checker, Typed HIR, reference interpreter | Hasan Mohamed | `feat/m2-semantics` | Completed — checker/HIR merged in PR #8, interpreter in PR #9, resource accounting in PR #10 |
-| M3 entry gates G1–G3 (schema, identifiers, host contract) | Hasan Mohamed | `docs/m3-gates` | In Progress — draft decisions + machine-readable schema implemented as docs, pending review/merge (gates close on merge; no M3 implementation until then) |
+| M3 entry gates G1–G3 (schema, identifiers, host contract) | Hasan Mohamed | `docs/m3-gates` | Completed — merged in PR #11 |
+| M3 strict JSON parser + structural schema decoding | Hasan Mohamed | `feat/m3-agent-ir` | In Progress — implemented, pending review/merge; validator + exporter slices follow |
 
 ## Pending Decisions
 
@@ -82,19 +82,20 @@ exact logical resource accounting (PR #10). M2 is complete.
 
 ## Next Step
 
-Review and merge the drafted G1–G3 gate decisions on
-`docs/m3-gates` (`gates-decision-record.md` +
-`schema-v0.1.schema.json`, validated as Draft 2020-12 against all
-seven complete design examples), amending ADR-0003 to close the gates
-for M3 on merge. Then start M3 implementation (strict JSON parsing,
-validator to Typed HIR, canonical exporter). Continuous
-`zig build --fuzz` currently fails in the Zig 0.17.1 harness
-(corrupted coverage file) before running tests; revisit once that
-works.
+Review and merge the M3 parser slice (`feat/m3-agent-ir`: strict JSON
+parsing with duplicate-key/surrogate rejection and §10 document
+limits, plus closed-schema structural decoding to a typed Agent IR
+document model). Then continue M3 on the same branch: semantic
+validator/import to Typed HIR (`SAY-VAL-*` catalogue; uniqueness,
+scope, type recomputation, and control rules mirroring the source
+checker), followed by the canonical exporter and the §11 round-trip
+corpus. Continuous `zig build --fuzz` currently fails in the Zig
+0.17.1 harness (corrupted coverage file) before running tests;
+revisit once that works.
 
 ## Last Updated
 
-2026-12-15 — M2 completed and merged (PR #8 checker/HIR, PR #9
-interpreter, PR #10 resource accounting; all CI green). M3 entry-gate
-decision drafting kicked off on `docs/m3-gates`; no M3 implementation
-until G1–G3 close.
+2026-12-15 — M3 gates G1–G3 closed and merged (PR #11; ADR-0003
+Accepted). M3 strict-JSON/structural parser slice implemented on
+`feat/m3-agent-ir` (pending review/merge); validator and exporter
+slices follow.
