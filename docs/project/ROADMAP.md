@@ -93,9 +93,10 @@ current snapshot.
   interpreter-vs-native harness.
 - **Acceptance criteria:** Full corpus matches outputs, error kinds, and
   configured logical limits; deterministic generated source.
-- **Current status:** **In Progress (gate closed)** — G4 closed and
-  merged in PR #22 (Strategy A adopted); implementation follows on its
-  own branch after the review-patch round (issue #16).
+- **Current status:** **In Progress (gate closed)** — G4 closed in
+  PR #22; ICIR charge-instruction slice implemented on
+  `feat/m5-backend` (pending review/merge); emitter/runtime/
+  differential slices follow (issue #16).
 
 ## M6 — Optimization Engine
 

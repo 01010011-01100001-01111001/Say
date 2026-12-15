@@ -65,6 +65,12 @@ pub const InstrKind = union(enum) {
     say: struct { value: u32 },
     assign: struct { dst: u32, src: u32 },
     check_non_negative: struct { value: u32 },
+    /// One logical step charge (§8.1), emitted by lowering at the
+    /// exact charge point (statement entry, expression-node pre-order,
+    /// loop iteration, function invocation). Amount is always 1 in
+    /// lowering; the verifier rejects 0. Effects: none — accounting
+    /// is a host concern, not an operation effect (§6.4).
+    charge_steps: struct { amount: u32 },
 };
 
 pub const Instr = struct {
@@ -158,6 +164,10 @@ const Builder = struct {
         return @as(u32, @intCast(self.regs.items.len - 1));
     }
 
+    fn emitCharge(self: *Builder, span: Span) LowerError!void {
+        try self.emit(.{ .charge_steps = .{ .amount = 1 } }, span);
+    }
+
     fn emit(self: *Builder, kind: InstrKind, span: Span) LowerError!void {
         try self.blocks.items[self.current].instrs.append(self.arena, .{
             .kind = kind,
@@ -195,6 +205,8 @@ const Builder = struct {
     }
 
     fn lowerStmt(self: *Builder, stmt: *const check.HirStmt) LowerError!void {
+        // Statement-entry step charge (§8.1), before any child node.
+        try self.emitCharge(stmt.span());
         switch (stmt.*) {
             .let_binding => |*v| {
                 const value_reg = try self.lowerExpr(v.value);
@@ -247,6 +259,9 @@ const Builder = struct {
                     .else_block = merge_block,
                 } }, v.span);
                 self.current = body;
+                // Iteration step: charged once per executed iteration,
+                // before the body (§8.1).
+                try self.emitCharge(v.span);
                 try self.loops.append(self.arena, .{ .break_target = merge_block, .continue_target = header });
                 try self.lowerBlockList(v.body);
                 _ = self.loops.pop();
@@ -279,6 +294,7 @@ const Builder = struct {
                 } }, v.span);
 
                 self.current = body;
+                try self.emitCharge(v.span);
                 try self.loops.append(self.arena, .{ .break_target = merge_block, .continue_target = incr });
                 try self.lowerBlockList(v.body);
                 _ = self.loops.pop();
@@ -310,6 +326,10 @@ const Builder = struct {
     }
 
     fn lowerExpr(self: *Builder, expr: *const check.HirExpr) LowerError!u32 {
+        // Expression-node step charge in pre-order (§8.1): charged
+        // before operands are lowered, so short-circuited subtrees
+        // in blocks that never execute are never charged.
+        try self.emitCharge(expr.span);
         switch (expr.kind) {
             .integer => |v| {
                 const dst = try self.allocReg(.integer, .temp);
@@ -382,6 +402,9 @@ const Builder = struct {
                     try arg_regs.append(self.arena, try self.lowerExpr(arg));
                 }
                 const owned_args = try arg_regs.toOwnedSlice(self.arena);
+                // Invocation step, after the call node and its
+                // arguments, before the callee body (§8.1/§8.3).
+                try self.emitCharge(expr.span);
                 if (expr.ty == .unit) {
                     try self.emit(.{ .call = .{ .dst = null, .function = v.function, .args = owned_args } }, expr.span);
                     return 0;
@@ -576,7 +599,7 @@ fn expectedInstrEffects(
     summaries: []const FuncEffects,
 ) InstrEffects {
     return switch (instr.kind) {
-        .integer_literal, .text_literal, .boolean_literal, .assign => .{},
+        .integer_literal, .text_literal, .boolean_literal, .assign, .charge_steps => .{},
         .read_text => .{ .reads_input = true, .allocates_text = true, .may_trap = true },
         .say => .{ .writes_output = true },
         .check_non_negative => .{ .may_trap = true },
@@ -794,7 +817,7 @@ const Verifier = struct {
                 if (v.function >= self.program.functions.len) break :blk null;
                 break :blk self.program.functions[v.function].result_type;
             },
-            .say, .assign, .check_non_negative => .unit,
+            .say, .assign, .check_non_negative, .charge_steps => .unit,
         };
     }
 
@@ -807,7 +830,7 @@ const Verifier = struct {
             .unary => |v| v.dst,
             .call => |v| v.dst,
             .read_text => |v| v.dst,
-            .say, .assign, .check_non_negative => null,
+            .say, .assign, .check_non_negative, .charge_steps => null,
         };
     }
 
@@ -1015,6 +1038,11 @@ const Verifier = struct {
                             try self.diag(.type_mismatch, name, block_index, instr_index, "assign source and destination types differ");
                         }
                         if (v.dst < reg_count) defined[v.dst] = true;
+                    },
+                    .charge_steps => |v| {
+                        if (v.amount == 0) {
+                            try self.diag(.type_mismatch, name, block_index, instr_index, "charge amount must be positive");
+                        }
                     },
                     .check_non_negative => |v| {
                         try checkRegs(self, name, block_index, instr_index, &.{v.value}, defined);
@@ -1305,10 +1333,12 @@ test "lowering shape: hello entry block, terminator, and effects" {
     const entry = outcome.lowered.entry;
     try std.testing.expectEqual(@as(usize, 0), outcome.lowered.functions.len);
     try std.testing.expectEqual(@as(usize, 1), entry.blocks.len);
-    try std.testing.expectEqual(@as(usize, 2), entry.blocks[0].instrs.len);
-    try std.testing.expect(entry.blocks[0].instrs[0].kind == .text_literal);
-    try std.testing.expect(entry.blocks[0].instrs[1].kind == .say);
-    try std.testing.expect(entry.blocks[0].instrs[1].effects.writes_output);
+    try std.testing.expectEqual(@as(usize, 4), entry.blocks[0].instrs.len);
+    try std.testing.expect(entry.blocks[0].instrs[0].kind == .charge_steps);
+    try std.testing.expect(entry.blocks[0].instrs[1].kind == .charge_steps);
+    try std.testing.expect(entry.blocks[0].instrs[2].kind == .text_literal);
+    try std.testing.expect(entry.blocks[0].instrs[3].kind == .say);
+    try std.testing.expect(entry.blocks[0].instrs[3].effects.writes_output);
     try std.testing.expect(entry.blocks[0].terminator == .ret);
     try std.testing.expect(entry.effects.writes_output);
     try std.testing.expect(!entry.effects.may_trap);
@@ -1377,7 +1407,7 @@ test "verifier rejects corrupted graphs, one per invariant" {
         var outcome = try lowerSource(hello_src);
         defer outcome.unit.deinit();
         defer outcome.lowered.deinit();
-        outcome.lowered.entry.blocks[0].instrs[1].kind.say.value = 9999;
+        outcome.lowered.entry.blocks[0].instrs[3].kind.say.value = 9999;
         try expectVerifyCode(&outcome.lowered, .invalid_register);
     }
     // Duplicate temp definition: point the binary result at the first
@@ -1386,11 +1416,12 @@ test "verifier rejects corrupted graphs, one per invariant" {
         var outcome = try lowerSource("say 1 + 2\n");
         defer outcome.unit.deinit();
         defer outcome.lowered.deinit();
-        // instrs: lit1, lit2, binary, say — set binary dst := lit1 dst.
-        const binary_dst = outcome.lowered.entry.blocks[0].instrs[2].kind.binary.dst;
-        const lit_dst = outcome.lowered.entry.blocks[0].instrs[0].kind.integer_literal.dst;
+        // instrs: charge(say), charge(binary), charge(lit1), lit1,
+        // charge(lit2), lit2, binary, say — point binary dst at lit1 dst.
+        const binary_dst = outcome.lowered.entry.blocks[0].instrs[6].kind.binary.dst;
+        const lit_dst = outcome.lowered.entry.blocks[0].instrs[3].kind.integer_literal.dst;
         _ = binary_dst;
-        outcome.lowered.entry.blocks[0].instrs[2].kind.binary.dst = lit_dst;
+        outcome.lowered.entry.blocks[0].instrs[6].kind.binary.dst = lit_dst;
         try expectVerifyCode(&outcome.lowered, .duplicate_definition);
     }
     // Invalid block target:
@@ -1406,7 +1437,7 @@ test "verifier rejects corrupted graphs, one per invariant" {
         var outcome = try lowerSource(hello_src);
         defer outcome.unit.deinit();
         defer outcome.lowered.deinit();
-        outcome.lowered.entry.blocks[0].instrs[1].effects.writes_output = false;
+        outcome.lowered.entry.blocks[0].instrs[3].effects.writes_output = false;
         try expectVerifyCode(&outcome.lowered, .effect_annotation_mismatch);
     }
     // Summary inconsistency: flip the entry summary.
@@ -1422,7 +1453,7 @@ test "verifier rejects corrupted graphs, one per invariant" {
         var outcome = try lowerSource("say 1 + 2\n");
         defer outcome.unit.deinit();
         defer outcome.lowered.deinit();
-        outcome.lowered.entry.blocks[0].instrs[2].span = zero_span;
+        outcome.lowered.entry.blocks[0].instrs[6].span = zero_span;
         try expectVerifyCode(&outcome.lowered, .missing_span);
     }
     // Type mismatch: corrupt a register's type.
@@ -1464,4 +1495,47 @@ test "repeat lowering emits an explicit non-negative check" {
         }
     }
     try std.testing.expect(found_check);
+}
+
+fn totalCharges(func: *const IcirFunc) usize {
+    var total: usize = 0;
+    for (func.blocks) |*block| {
+        for (block.instrs) |*instr| {
+            if (instr.kind == .charge_steps) total += instr.kind.charge_steps.amount;
+        }
+    }
+    return total;
+}
+
+test "charge instructions reproduce §8.4 worked-example step totals" {
+    // Straight-line programs: every charge executes exactly once, so
+    // the static total must equal the interpreter's step count.
+    {
+        var outcome = try expectVerifies(hello_src);
+        defer outcome.unit.deinit();
+        defer outcome.lowered.deinit();
+        try std.testing.expectEqual(@as(usize, 2), totalCharges(&outcome.lowered.entry));
+    }
+    {
+        var outcome = try expectVerifies(
+            "mutable count be 40\nset count to count + 2\nsay count\n",
+        );
+        defer outcome.unit.deinit();
+        defer outcome.lowered.deinit();
+        try std.testing.expectEqual(@as(usize, 8), totalCharges(&outcome.lowered.entry));
+    }
+    {
+        var outcome = try expectVerifies(input_src);
+        defer outcome.unit.deinit();
+        defer outcome.lowered.deinit();
+        try std.testing.expectEqual(@as(usize, 8), totalCharges(&outcome.lowered.entry));
+    }
+}
+
+test "verifier rejects a zero charge amount" {
+    var outcome = try lowerSource(hello_src);
+    defer outcome.unit.deinit();
+    defer outcome.lowered.deinit();
+    outcome.lowered.entry.blocks[0].instrs[0].kind.charge_steps.amount = 0;
+    try expectVerifyCode(&outcome.lowered, .type_mismatch);
 }

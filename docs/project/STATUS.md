@@ -13,12 +13,10 @@ predictable execution semantics, and no AI dependency at runtime.
 
 - **Milestone ID:** M5
 - **Name:** Native Backend
-- **Status:** In Progress — G4 closed and merged (PR #22); review-patch
-  round (parser depth limit, §11 verbatim corpus, docs refresh)
-  implemented on `fix/review-patches` (pending review/merge). M5
-  implementation follows. M4 completed (PR #21); M3 completed
-  (PR #11/#12/#13/#14); M2 completed (PR #8/#9/#10); M1 completed
-  (PR #6/#7)
+- **Status:** In Progress — G4 closed (PR #22); review-patch round and
+  fuzz runner merged (PR #23/PR #24); M5 charge-instruction slice
+  implemented on `feat/m5-backend` (pending review/merge). M4–M1
+  completed (PR #21/#14/#10/#7 and earlier)
 - **Objective:** Native executables matching interpreter semantics via
   the G4-decided generated-Zig backend (ADR-0002 as amended), behind
   the ICIR backend interface. See `docs/architecture/g4-backend-decision.md`
@@ -61,7 +59,8 @@ M1–M4 are complete; M5 implementation has not started yet.
 | M3 canonical exporter + round-trip corpus | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #14 |
 | M4 ICIR lowering + structural verifier | Hasan Mohamed | `feat/m4-icir` | Completed — merged in PR #21 (issue #15 closed) |
 | M5 gate G4 backend decision | Hasan Mohamed | `docs/g4-decision` | Completed — merged in PR #22 |
-| Review-patch round (parser depth limit, §11 corpus, docs refresh) | Hasan Mohamed | `fix/review-patches` | In Progress — implemented, pending review/merge |
+| Review-patch round (parser depth limit, §11 corpus, docs refresh) | Hasan Mohamed | `fix/review-patches` | Completed — merged in PR #23 |
+| M5 ICIR charge instructions (§8.1 step charges) | Hasan Mohamed | `feat/m5-backend` | In Progress — implemented, pending review/merge (issue #16) |
 
 ## Pending Decisions
 
@@ -86,22 +85,21 @@ M1–M4 are complete; M5 implementation has not started yet.
 
 ## Next Step
 
-Review and merge the review-patch round (`fix/review-patches`: parser
-nesting-depth limit with `SAY-PARSE-012` regression tests, verbatim
-§11 design documents parse/import test, source↔IR execution
-equivalence test, README/STATUS/ROADMAP/ADR-0004 refresh). Then start
-M5 implementation on its own branch: ICIR charge instructions, Zig
-emitter + runtime helpers, sandboxed invocation, and the
-interpreter-vs-native differential harness (issue #16). Continuous
-fuzzing runs via the project mutation runner (`zig build fuzz`, wired
-in CI; issue #20) because the Zig 0.17.1 builtin fuzzer fails in its
-own harness (corrupted coverage file, reproduced on a minimal
-single-file project).
+Review and merge the M5 charge-instruction slice (`feat/m5-backend`:
+explicit `charge_steps` instructions at every §8.1 point — statement
+entry, expression pre-order, loop iteration, invocation — with the
+verifier updated and §8.4 totals pinned by tests). Then continue M5
+on the same branch: Zig emitter + runtime helpers, sandboxed
+invocation, and the interpreter-vs-native differential harness
+(issue #16). Continuous fuzzing runs via the project mutation runner
+(`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
+builtin fuzzer fails in its own harness (corrupted coverage file,
+reproduced on a minimal single-file project).
 
 ## Last Updated
 
-2026-12-15 — M3 completed and merged (PR #11–#14). M4 completed and
-merged (PR #21; issue #15 closed). G4 closed and merged (PR #22;
-ADR-0002 Accepted). Review-patch round implemented on
-`fix/review-patches` (pending review/merge). Remaining roadmap tracked
-in issues #16–#20.
+2026-12-15 — M4 and G4 completed and merged (PR #21/#22; issue #15
+closed). Review-patch round merged (PR #23) and mutation fuzz runner
+merged (PR #24; issue #20 stays open for the upstream harness bug).
+M5 charge-instruction slice implemented on `feat/m5-backend`
+(pending review/merge; issue #16).
