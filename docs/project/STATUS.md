@@ -11,17 +11,18 @@ predictable execution semantics, and no AI dependency at runtime.
 
 ## Current Milestone
 
-- **Milestone ID:** M2
-- **Name:** Semantic Engine and Interpreter
-- **Status:** In Progress — checker/HIR merged (PR #8), interpreter
-  merged (PR #9); resource-accounting slice implemented on
-  `feat/m2-semantics` (pending review/merge), completing M2 once merged;
-  M1 completed (PR #6/#7)
-- **Objective:** Semantic checker, Typed HIR, and the reference interpreter
-  over HIR executing all v0.1 constructs, with checked arithmetic and
-  logical resource accounting. See
-  `docs/architecture/implementation-roadmap.md` (M2), core §§5, 8, 11, 12,
-  and type-system §8.
+- **Milestone ID:** M3
+- **Name:** Agent-Native IR
+- **Status:** In Progress — entry-gate decision drafting
+  (G1 schema, G2 identifier policy, G3 host contract) on
+  `docs/m3-gates`; M3 implementation does not start until the gates
+  close. M2 completed (PR #8/#9/#10); M1 completed (PR #6/#7)
+- **Objective:** Close the M3 entry gates with recorded decisions —
+  G1 machine-readable Agent IR schema, G2 identifier stability and
+  merge policy, G3 host protocol/permissions/report schema — before
+  any validator/import/export implementation. See
+  `docs/architecture/implementation-roadmap.md` (M3), Agent IR design
+  §14, and ADR-0003.
 
 ## Completed Work
 
@@ -41,10 +42,9 @@ predictable execution semantics, and no AI dependency at runtime.
 
 On `main`, the implemented compiler surface is the bootstrap executable
 plus the complete M1 frontend — lexer and parser with spanned ASTs
-(merged in PR #6 and PR #7) — the M2 semantic checker with Typed HIR
-(merged in PR #8), and the M2 reference interpreter (merged in PR #9).
-Logical resource accounting exists on `feat/m2-semantics` pending
-review/merge.
+(merged in PR #6 and PR #7) — and the complete M2 engine: semantic
+checker with Typed HIR (PR #8), reference interpreter (PR #9), and
+exact logical resource accounting (PR #10). M2 is complete.
 
 ## Active Work
 
@@ -53,15 +53,16 @@ review/merge.
 | Project coordination documentation (STATUS/ROADMAP/AGENTS protocol) | Hasan Mohamed | `docs/project-coordination` | Completed — merged in PR #4 |
 | M1 lexer (source loading, §2.4 lexer, LEX fixtures) | Hasan Mohamed | `feat/m1-lexer` | Completed — merged in PR #6 |
 | M1 parser and AST (full §4 grammar, GR fixtures) | Hasan Mohamed | `feat/m1-parser` | Completed — merged in PR #7 |
-| M2 semantic checker, Typed HIR, reference interpreter | Hasan Mohamed | `feat/m2-semantics` | In Progress — checker/HIR merged in PR #8, interpreter merged in PR #9; resource-accounting slice implemented, pending review/merge |
+| M2 semantic checker, Typed HIR, reference interpreter | Hasan Mohamed | `feat/m2-semantics` | Completed — checker/HIR merged in PR #8, interpreter in PR #9, resource accounting in PR #10 |
+| M3 entry gates G1–G3 (schema, identifiers, host contract) | Hasan Mohamed | `docs/m3-gates` | In Progress — draft decisions + machine-readable schema implemented as docs, pending review/merge (gates close on merge; no M3 implementation until then) |
 
 ## Pending Decisions
 
 | Decision | Reference | Due |
 |---|---|---|
-| G1: Agent IR machine-readable schema (AUD-06) | Agent IR design §14; ADR-0003 | Before M3 |
-| G2: Agent IR identifier stability and merge policy (AUD-07) | Agent IR design §14; ADR-0003 | Before M3 |
-| G3: Agent host protocol, permissions, report schema (AUD-11) | Agent IR design §14 | Before M3 / any public API |
+| G1: Agent IR machine-readable schema (AUD-06) | Agent IR design §14; ADR-0003 | Closed — `schema-v0.1.schema.json` + gates record (this branch) |
+| G2: Agent IR identifier stability and merge policy (AUD-07) | Agent IR design §14; ADR-0003 | Closed — caller-id preservation + explicit merge mapping (gates record) |
+| G3: Agent host protocol, permissions, report schema (AUD-11) | Agent IR design §14 | Closed for M3 parts — Level 0/1 permissions + envelopes (gates record); Level 2/report detail remain gated to M5/M6 |
 | G4: Generated-Zig backend safety and isolation (AUD-14) | ADR-0002; overview §8 | Before M5 |
 | G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Before M6 |
 | Numeric resource-limit profile defaults (accounting model is settled) | Type-system §§8, 10; Agent IR §10 | Confirmed at M2 — `eval.default_limits` (steps 1,000,000; call_depth 1024; input/output 1 MiB; text 16 MiB) |
@@ -71,29 +72,29 @@ review/merge.
 
 ## Blockers
 
-- **No blocker for M2.** M1 is merged (PR #6/#7); the semantic rules,
-  Typed HIR decision (ADR-0005), integer edges, and resource-accounting
-  model are settled at M0, and the numeric default profile is confirmed
-  (Agent IR §10 values adopted as `eval.default_limits`).
+- **No blocker for drafting the M3 gates.** M2 is complete and merged;
+  the gate questions are enumerated in Agent IR design §14. Gates
+  G1–G3 themselves block M3 *implementation* until their decisions are
+  recorded and reviewed.
 - Gates G1–G3 block M3 (Agent IR implementation), G4 blocks M5 (native
   backend), and G5 blocks M6 (optimization). These are scheduled gates, not
   stalls on the current milestone.
 
 ## Next Step
 
-Review and merge the M2 resource-accounting slice
-(`feat/m2-semantics`: exact §8 charge points for steps/input/text/
-output/call_depth matching RES-01…08 at their boundaries, with the
-confirmed default profile), completing M2. Then start the G1–G3 gate
-decisions (Agent IR schema, identifier policy, host contract) before
-any M3 implementation. Continuous `zig build --fuzz` currently fails
-in the Zig 0.17.1 harness (corrupted coverage file) before running
-tests; revisit once that works.
+Review and merge the drafted G1–G3 gate decisions on
+`docs/m3-gates` (`gates-decision-record.md` +
+`schema-v0.1.schema.json`, validated as Draft 2020-12 against all
+seven complete design examples), amending ADR-0003 to close the gates
+for M3 on merge. Then start M3 implementation (strict JSON parsing,
+validator to Typed HIR, canonical exporter). Continuous
+`zig build --fuzz` currently fails in the Zig 0.17.1 harness
+(corrupted coverage file) before running tests; revisit once that
+works.
 
 ## Last Updated
 
-2026-12-15 — M1 completed and merged (PR #6 lexer, PR #7 parser; CI
-green). M2 checker/HIR merged (PR #8) and interpreter merged (PR #9),
-both CI green; resource-accounting slice implements the final M2 piece
-on `feat/m2-semantics` (pending review/merge), with default limit
-profile confirmed.
+2026-12-15 — M2 completed and merged (PR #8 checker/HIR, PR #9
+interpreter, PR #10 resource accounting; all CI green). M3 entry-gate
+decision drafting kicked off on `docs/m3-gates`; no M3 implementation
+until G1–G3 close.

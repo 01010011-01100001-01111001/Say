@@ -47,10 +47,8 @@ current snapshot.
   conformance corpus execution.
 - **Acceptance criteria:** Core §13 outputs exact; INT/RES fixtures pass
   including `INT64_MIN % -1 = 0`; depth-limit stops without host crash.
-- **Current status:** **In Progress** — checker/HIR merged (PR #8),
-  interpreter merged (PR #9); resource-accounting slice implemented on
-  `feat/m2-semantics` (pending review/merge), completing M2 once merged
-  (see STATUS.md).
+- **Current status:** **Completed** — checker/HIR merged in PR #8,
+  interpreter in PR #9, resource accounting in PR #10 (all CI green).
 
 ## M3 — Agent-Native IR
 
@@ -65,7 +63,8 @@ current snapshot.
   gates close.
 - **Acceptance criteria:** Design §11 examples round-trip source ↔ Agent IR ↔
   execution; corrupted documents rejected deterministically.
-- **Current status:** Not Started (gated).
+- **Current status:** **In Progress (gates)** — G1–G3 decision drafting
+  on `docs/m3-gates`; implementation remains gated until they close.
 
 ## M4 — Internal Compiler IR and Verification
 
@@ -142,7 +141,7 @@ current snapshot.
 ## Dependency summary
 
 ```text
-Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ──► M3 (G1–G3) ──► M4 ──► M5 (G4)
+Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 (G1–G3) ──► M4 ──► M5 (G4)
                                                 │            └──► M6 (G5, needs M4/M2)
                                                 └────► M7 ──► M8
 ```

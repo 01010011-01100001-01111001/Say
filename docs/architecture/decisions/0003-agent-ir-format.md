@@ -1,9 +1,12 @@
 # ADR-0003: Public Agent IR format (JSON, structured operations)
 
-Status: **Deferred** (M0 audit correction). The JSON structured-operation
-direction is retained as the experimental candidate format; freezing the
-schema and implementation are deferred behind gates G1–G3 (design §14).
-The format MUST remain labeled experimental until those gates close.
+Status: **Accepted** (gates G1–G3 closed at M3 entry;
+`docs/agent-ir/gates-decision-record.md`). The JSON structured-operation
+format and its closed v0.1 schema
+(`docs/agent-ir/schema-v0.1.schema.json`) are frozen for M3
+implementation. The format remains labeled **experimental** (version
+`0.1`) until the `1.0` criteria are met at M3 exit; there is no
+compatibility promise across minors before then (design §9).
 
 ## Context
 
@@ -58,15 +61,24 @@ close before M3 implementation or any stability claim.
   friendly surface. Export exists for agent inspection, not for editing
   by hand.
 
-## Unresolved questions
+## Closed by the gate decisions (M3 entry)
 
-- Machine-readable schema completeness (G1). (Assigned: before M3.)
-- Identifier stability through edits and merge/re-id policy (G2).
-  (Assigned: before M3; merge policy before any merge feature.)
-- Host-operation contract and permissions (G3). (Assigned: before M3 /
-  any public API.)
+- Machine-readable schema completeness (G1): closed by
+  `schema-v0.1.schema.json` plus the semantic-rule remainder listed in
+  the gates decision record.
+- Identifier stability through edits and merge/re-id policy (G2):
+  closed — caller ids preserved through import/export; merge (future
+  tooling only) requires an explicit re-id mapping.
+- Host-operation contract and permissions (G3): closed for the M3
+  schema/host parts (Level 0 inspect / Level 1 bounded run; Level 2
+  compile remains gated on M5/G4; optimization-report detail on
+  M6/G5). Any public wire API still requires its own review.
+- Whether spans become required on exported documents: decided at G1
+  — required on source export, optional on agent-authored import.
+
+## Still open
+
 - Governance of version bumps and the criteria for `1.0` (design §13).
-  (Assigned: when G1–G3 close; M3 exit.)
-- Whether spans become required on exported documents. (Assigned: G1.)
+  (Assigned: M3 exit.)
 - Profile limit values (design §10) pending usage data. (Assigned: M3,
   revisited at M7.)
