@@ -1,22 +1,112 @@
-# Say
-A simple, agent-native programming language
+# SAY
 
-## Architecture v0.1 (M0 baseline)
+A simple, agent-native programming language implemented in Zig (pinned
+0.17.1). SAY programs can be written as human source with simple
+English-like syntax and executed by the reference interpreter, or
+exchanged as machine-readable Agent IR documents that converge on the
+same Typed HIR. A compiled native backend (generated Zig, gate G4
+decided) is the next milestone; there is no user CLI yet — the `say`
+binary currently only reports its version, and all functionality is
+exposed as the `say` Zig library.
 
-The initial language and compiler architecture is documented in:
+## Status
+
+| Milestone | State |
+|---|---|
+| M0 — Architecture corrections | ✅ complete |
+| M1 — Lexer, parser, AST | ✅ complete |
+| M2 — Semantic checker, Typed HIR, reference interpreter, resource accounting | ✅ complete |
+| M3 — Agent IR (schema, strict JSON parser, validator, canonical exporter) | ✅ complete |
+| M4 — ICIR lowering + structural verifier | ✅ complete |
+| Gates G1–G3 (Agent IR), G4 (native backend strategy) | ✅ closed |
+| M5 — Native backend (generated Zig) | ⬜ next (issue #16) |
+| M6 — Verified optimization (gate G5) | ⬜ issue #17 |
+| M7 — Agent tooling, CLI, sandbox | ⬜ issue #18 |
+| M8 — Testing, benchmarking, beta | ⬜ issue #19 |
+
+The Agent IR format is frozen at version `0.1` for implementation but
+remains **experimental** (no compatibility promise) until the `1.0`
+criteria are met at M7; see `docs/agent-ir/gates-decision-record.md`.
+
+## Architecture
+
+```text
+SAY source ──lex──► tokens ──parse──► AST ──check──► Typed HIR ──interpret──► result
+Agent IR document ──strict JSON + schema──► validate/import ────────┘    (bounded, §8 accounting)
+Typed HIR ──export──► canonical Agent IR document
+Typed HIR ──lower──► ICIR (basic blocks) ──verify──► (M5 native backend, next)
+```
+
+Modules (`src/`): `source.zig` (lexer, spans, `SAY-LEX-*` diagnostics),
+`syntax.zig` (parser, spanned AST, `SAY-PARSE-*`), `check.zig`
+(semantic checker → Typed HIR, `SAY-SEM-*`, effect summaries),
+`eval.zig` (reference interpreter over HIR with exact logical resource
+accounting), `agent_ir.zig` (strict JSON parsing, closed-schema
+decoding, semantic validator/import, canonical exporter, `SAY-VAL-*`),
+`icir.zig` (HIR→ICIR lowering and the §6 structural verifier,
+`SAY-ICE-*`).
+
+## Library usage
+
+```zig
+const std = @import("std");
+const say = @import("say");
+
+var lexed = try say.source.lex(alloc, source_text);
+defer lexed.deinit(alloc);
+var parsed = try say.syntax.parseProgram(alloc, lexed.tokens.items);
+defer parsed.deinit(alloc);
+var checked = try say.check.checkProgram(alloc, &parsed.program);
+defer checked.deinit(alloc);
+// No HIR exists when any phase above reported diagnostics.
+
+var result = try say.eval.run(alloc, &checked.hir.?, .{ .stdin = "Ada\n" });
+defer result.deinit();
+// result.stdout, result.outcome (completed | stopped | runtime_error | limit_exceeded)
+
+// Agent IR:
+var doc = try say.agent_ir.parseDocument(alloc, json_bytes);
+defer doc.deinit(alloc);
+var imported = try say.agent_ir.importDocument(alloc, &doc.document.?);
+defer imported.deinit(alloc);
+var exported = try say.agent_ir.exportDocument(alloc, &checked.hir.?, .{
+    .program_id = "hello-world",
+    .source_id = "main.say",
+});
+defer exported.deinit();
+
+// ICIR:
+var lowered = try say.icir.lowerProgram(alloc, &checked.hir.?);
+defer lowered.deinit();
+var verification = try say.icir.verifyProgram(alloc, &lowered);
+defer verification.deinit(alloc);
+```
+
+## Development
+
+```sh
+zig build            # build the say executable (currently prints its version)
+zig build test       # unit + integration tests (incl. normative fixture suites)
+zig fmt --check .    # formatting gate
+```
+
+Toolchain: Zig **0.17.1** pinned in `mise.toml` / `build.zig.zon`.
+See `AGENTS.md` for the collaboration protocol; the single source of
+truth for project state is `docs/project/STATUS.md` and
+`docs/project/ROADMAP.md`.
+
+## Documentation
 
 - [Core language specification v0.1](docs/language/core-v0.1.md)
 - [Compiler architecture overview](docs/architecture/overview.md)
 - [Type system and memory model](docs/architecture/type-system.md)
-- [Agent IR design v0.1](docs/agent-ir/design-v0.1.md)
+- [Agent IR design v0.1](docs/agent-ir/design-v0.1.md) ·
+  [machine-readable schema](docs/agent-ir/schema-v0.1.schema.json) ·
+  [G1–G3 gate decisions](docs/agent-ir/gates-decision-record.md)
+- [G4 backend decision](docs/architecture/g4-backend-decision.md)
 - [Execution flows](docs/architecture/execution-flows.md)
 - [Implementation roadmap](docs/architecture/implementation-roadmap.md)
 - [Architecture decision records](docs/architecture/decisions/)
 - [M0 audit resolution report](docs/architecture/audit-resolution-m0.md)
 - [Lexer/parser test vectors](docs/architecture/lexer-parser-test-vectors.md)
-
-Status: M0 audit corrections are recorded — the lexer/parser and
-reference-interpreter semantics are the accepted baseline for Milestones
-1–2. The Agent IR format remains experimental behind its M3 gates, and
-the native backend and optimizer are deferred. No compiler features are
-implemented yet beyond the bootstrap.
+- [Project status](docs/project/STATUS.md) · [Roadmap](docs/project/ROADMAP.md)

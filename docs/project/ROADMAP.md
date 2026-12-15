@@ -93,9 +93,9 @@ current snapshot.
   interpreter-vs-native harness.
 - **Acceptance criteria:** Full corpus matches outputs, error kinds, and
   configured logical limits; deterministic generated source.
-- **Current status:** **In Progress (gate)** — G4 decision drafted on
-  `docs/g4-decision` (Strategy A generated-Zig adopted; pending
-  review/merge); implementation follows on its own branch (issue #16).
+- **Current status:** **In Progress (gate closed)** — G4 closed and
+  merged in PR #22 (Strategy A adopted); implementation follows on its
+  own branch after the review-patch round (issue #16).
 
 ## M6 — Optimization Engine
 

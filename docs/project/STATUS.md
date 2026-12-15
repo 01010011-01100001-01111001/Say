@@ -13,10 +13,12 @@ predictable execution semantics, and no AI dependency at runtime.
 
 - **Milestone ID:** M5
 - **Name:** Native Backend
-- **Status:** In Progress — G4 decision drafted on `docs/g4-decision`
-  (pending review/merge; closes the gate). M4 completed (PR #21);
-  M3 completed (PR #11/#12/#13/#14); M2 completed (PR #8/#9/#10);
-  M1 completed (PR #6/#7)
+- **Status:** In Progress — G4 closed and merged (PR #22); review-patch
+  round (parser depth limit, §11 verbatim corpus, docs refresh)
+  implemented on `fix/review-patches` (pending review/merge). M5
+  implementation follows. M4 completed (PR #21); M3 completed
+  (PR #11/#12/#13/#14); M2 completed (PR #8/#9/#10); M1 completed
+  (PR #6/#7)
 - **Objective:** Native executables matching interpreter semantics via
   the G4-decided generated-Zig backend (ADR-0002 as amended), behind
   the ICIR backend interface. See `docs/architecture/g4-backend-decision.md`
@@ -39,10 +41,11 @@ predictable execution semantics, and no AI dependency at runtime.
   and ADR dispositions.
 
 On `main`, the implemented compiler surface is the bootstrap executable
-plus the complete M1 frontend — lexer and parser with spanned ASTs
-(merged in PR #6 and PR #7) — and the complete M2 engine: semantic
-checker with Typed HIR (PR #8), reference interpreter (PR #9), and
-exact logical resource accounting (PR #10). M2 is complete.
+plus: the complete M1 frontend (PR #6/#7), the complete M2 engine —
+checker/Typed HIR, interpreter, resource accounting (PR #8/#9/#10) —
+the complete M3 Agent IR (PR #11–#14), and M4 ICIR lowering +
+structural verifier (PR #21). Gates G1–G4 are closed (PR #11, PR #22).
+M1–M4 are complete; M5 implementation has not started yet.
 
 ## Active Work
 
@@ -57,7 +60,8 @@ exact logical resource accounting (PR #10). M2 is complete.
 | M3 semantic validator/import to Typed HIR | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #13 |
 | M3 canonical exporter + round-trip corpus | Hasan Mohamed | `feat/m3-agent-ir` | Completed — merged in PR #14 |
 | M4 ICIR lowering + structural verifier | Hasan Mohamed | `feat/m4-icir` | Completed — merged in PR #21 (issue #15 closed) |
-| M5 gate G4 backend decision | Hasan Mohamed | `docs/g4-decision` | In Progress — decision drafted (Strategy A adopted), pending review/merge |
+| M5 gate G4 backend decision | Hasan Mohamed | `docs/g4-decision` | Completed — merged in PR #22 |
+| Review-patch round (parser depth limit, §11 corpus, docs refresh) | Hasan Mohamed | `fix/review-patches` | In Progress — implemented, pending review/merge |
 
 ## Pending Decisions
 
@@ -82,11 +86,12 @@ exact logical resource accounting (PR #10). M2 is complete.
 
 ## Next Step
 
-Review and merge the G4 decision (`docs/g4-decision`: Strategy A
-generated-Zig adopted with mangling, checked-helper, sandbox, and
-limit-enforcement specifications; ADR-0002 amended to Accepted). Then
-start M5 implementation on its own branch: ICIR charge instructions,
-Zig emitter + runtime helpers, sandboxed invocation, and the
+Review and merge the review-patch round (`fix/review-patches`: parser
+nesting-depth limit with `SAY-PARSE-012` regression tests, verbatim
+§11 design documents parse/import test, source↔IR execution
+equivalence test, README/STATUS/ROADMAP/ADR-0004 refresh). Then start
+M5 implementation on its own branch: ICIR charge instructions, Zig
+emitter + runtime helpers, sandboxed invocation, and the
 interpreter-vs-native differential harness (issue #16). Continuous
 `zig build --fuzz` currently fails in the Zig 0.17.1 harness
 (corrupted coverage file) before running tests; tracked in issue #20.
@@ -94,6 +99,7 @@ interpreter-vs-native differential harness (issue #16). Continuous
 ## Last Updated
 
 2026-12-15 — M3 completed and merged (PR #11–#14). M4 completed and
-merged (PR #21; issue #15 closed). G4 decision drafted on
-`docs/g4-decision` (Strategy A adopted, ADR-0002 amended; pending
-review/merge). Remaining roadmap tracked in issues #16–#20.
+merged (PR #21; issue #15 closed). G4 closed and merged (PR #22;
+ADR-0002 Accepted). Review-patch round implemented on
+`fix/review-patches` (pending review/merge). Remaining roadmap tracked
+in issues #16–#20.
