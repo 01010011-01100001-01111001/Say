@@ -36,3 +36,6 @@ jobs:
 
       - name: Run tests
         run: zig build test
+
+      - name: Run mutation fuzz (bounded)
+        run: zig build fuzz -Doptimize=ReleaseSafe -- 20000

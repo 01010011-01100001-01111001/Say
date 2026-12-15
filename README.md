@@ -87,6 +87,7 @@ defer verification.deinit(alloc);
 ```sh
 zig build            # build the say executable (currently prints its version)
 zig build test       # unit + integration tests (incl. normative fixture suites)
+zig build fuzz -- 20000   # mutation fuzz runner (seeded; CI runs this bounded)
 zig fmt --check .    # formatting gate
 ```
 

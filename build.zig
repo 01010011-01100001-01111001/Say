@@ -48,4 +48,24 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run all tests");
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
+
+    // Mutation fuzz runner (issue #20 workaround for the broken Zig
+    // 0.17.1 builtin fuzzer): seeded random mutations of valid SAY
+    // sources and Agent IR documents through the full pipeline.
+    // Usage: zig build fuzz -- <iterations> <seed>
+    const fuzz_exe = b.addExecutable(.{
+        .name = "say-fuzz",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/fuzz_main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "say", .module = say_mod },
+            },
+        }),
+    });
+    const fuzz_step = b.step("fuzz", "Run the mutation fuzz runner");
+    const fuzz_cmd = b.addRunArtifact(fuzz_exe);
+    fuzz_cmd.addPassthruArgs();
+    fuzz_step.dependOn(&fuzz_cmd.step);
 }
