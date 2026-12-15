@@ -1,11 +1,10 @@
 # Agent IR Entry Gates G1–G3 — Decision Record (Draft)
 
-Status: **Draft for review** on `docs/m3-gates`. These decisions are
-*proposed*. Gates G1–G3 close only when this record is reviewed and
-merged; on merge, ADR-0003 should be amended from "Deferred" to
-"Accepted" referencing this record, the schema file below, and the M3
-exit criteria. Until then the Agent IR remains experimental and no M3
-implementation starts (implementation-roadmap M3 entry gates).
+Status: **Accepted** — gates G1–G3 are closed by this record together
+with the ADR-0003 amendment in the same change. The Agent IR remains
+labeled experimental (version `0.1`) until the `1.0` criteria are met
+at M3 exit, and M3 implementation starts only after this merges
+(implementation-roadmap M3 entry gates).
 
 M2 is complete (checker/Typed HIR PR #8, interpreter PR #9, resource
 accounting PR #10), so Typed HIR — the convergence point both front

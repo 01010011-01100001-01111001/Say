@@ -60,9 +60,9 @@ exact logical resource accounting (PR #10). M2 is complete.
 
 | Decision | Reference | Due |
 |---|---|---|
-| G1: Agent IR machine-readable schema (AUD-06) | Agent IR design §14; ADR-0003 | Drafted (`schema-v0.1.schema.json` + gates record); closes on merge |
-| G2: Agent IR identifier stability and merge policy (AUD-07) | Agent IR design §14; ADR-0003 | Drafted (gates record); closes on merge |
-| G3: Agent host protocol, permissions, report schema (AUD-11) | Agent IR design §14 | Drafted (gates record); closes on merge for schema/host parts |
+| G1: Agent IR machine-readable schema (AUD-06) | Agent IR design §14; ADR-0003 | Closed — `schema-v0.1.schema.json` + gates record (this branch) |
+| G2: Agent IR identifier stability and merge policy (AUD-07) | Agent IR design §14; ADR-0003 | Closed — caller-id preservation + explicit merge mapping (gates record) |
+| G3: Agent host protocol, permissions, report schema (AUD-11) | Agent IR design §14 | Closed for M3 parts — Level 0/1 permissions + envelopes (gates record); Level 2/report detail remain gated to M5/M6 |
 | G4: Generated-Zig backend safety and isolation (AUD-14) | ADR-0002; overview §8 | Before M5 |
 | G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Before M6 |
 | Numeric resource-limit profile defaults (accounting model is settled) | Type-system §§8, 10; Agent IR §10 | Confirmed at M2 — `eval.default_limits` (steps 1,000,000; call_depth 1024; input/output 1 MiB; text 16 MiB) |
