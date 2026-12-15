@@ -63,10 +63,9 @@ current snapshot.
   gates close.
 - **Acceptance criteria:** Design §11 examples round-trip source ↔ Agent IR ↔
   execution; corrupted documents rejected deterministically.
-- **Current status:** **In Progress** — gates closed (PR #11), parser
-  merged (PR #12), validator merged (PR #13); canonical exporter slice
-  implemented on `feat/m3-agent-ir` (pending review/merge), completing
-  M3 once merged (see STATUS.md).
+- **Current status:** **Completed** — gates (PR #11), parser (PR #12),
+  validator (PR #13), exporter (PR #14), all CI green; versioning
+  decision recorded (remain `0.1` until `1.0` criteria).
 
 ## M4 — Internal Compiler IR and Verification
 
@@ -79,7 +78,8 @@ current snapshot.
   tests.
 - **Acceptance criteria:** Corpus lowers and verifies; corrupted graphs
   rejected per invariant; spans survive for trappable operations.
-- **Current status:** Not Started.
+- **Current status:** **In Progress** — lowering + verifier implemented
+  on `feat/m4-icir` (pending review/merge; issue #15).
 
 ## M5 — Native Backend
 
@@ -143,7 +143,7 @@ current snapshot.
 ## Dependency summary
 
 ```text
-Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 (G1–G3) ──► M4 ──► M5 (G4)
+Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 ✓ ──► M4 ──► M5 (G4)
                                                 │            └──► M6 (G5, needs M4/M2)
                                                 └────► M7 ──► M8
 ```

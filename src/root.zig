@@ -27,6 +27,10 @@ pub const eval = @import("eval.zig");
 /// (Milestone 3, parser slice).
 pub const agent_ir = @import("agent_ir.zig");
 
+/// Internal Compiler IR: HIR lowering and the structural verifier
+/// (Milestone 4).
+pub const icir = @import("icir.zig");
+
 /// Compiler version reported by the `say` executable.
 pub const version = "0.0.0";
 
@@ -48,4 +52,5 @@ test {
     _ = @import("check.zig");
     _ = @import("eval.zig");
     _ = @import("agent_ir.zig");
+    _ = @import("icir.zig");
 }
