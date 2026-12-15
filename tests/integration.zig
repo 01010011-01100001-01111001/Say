@@ -9,6 +9,13 @@ test "public functions are reachable" {
     try std.testing.expectEqual(@as(i32, 10), say.add(3, 7));
 }
 
+test "agent IR document parser is reachable through the library surface" {
+    var outcome = try say.agent_ir.parseDocument(std.testing.allocator, "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[]}");
+    defer outcome.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 0), outcome.diagnostics.items.len);
+    try std.testing.expectEqualStrings("p", outcome.document.?.program_id);
+}
+
 test "interpreter is reachable through the library surface" {
     var lexed = try say.source.lex(std.testing.allocator, "mutable count be 0\nrepeat 4 times:\n    set count to count + 1\nsay count\n");
     defer lexed.deinit(std.testing.allocator);

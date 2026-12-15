@@ -23,6 +23,10 @@ pub const check = @import("check.zig");
 /// Reference interpreter over Typed HIR (Milestone 2, interpreter slice).
 pub const eval = @import("eval.zig");
 
+/// Agent IR documents: strict JSON parsing and closed-schema decoding
+/// (Milestone 3, parser slice).
+pub const agent_ir = @import("agent_ir.zig");
+
 /// Compiler version reported by the `say` executable.
 pub const version = "0.0.0";
 
@@ -43,4 +47,5 @@ test {
     _ = @import("syntax.zig");
     _ = @import("check.zig");
     _ = @import("eval.zig");
+    _ = @import("agent_ir.zig");
 }
