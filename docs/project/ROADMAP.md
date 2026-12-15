@@ -94,9 +94,10 @@ current snapshot.
 - **Acceptance criteria:** Full corpus matches outputs, error kinds, and
   configured logical limits; deterministic generated source.
 - **Current status:** **In Progress (gate closed)** — G4 closed in
-  PR #22; ICIR charge-instruction slice implemented on
-  `feat/m5-backend` (pending review/merge); emitter/runtime/
-  differential slices follow (issue #16).
+  PR #22; charge-instruction slice merged (PR #25); Zig emitter +
+  runtime helpers implemented on `feat/m5-emitter` (pending
+  review/merge); sandboxed invocation + differential harness follow
+  (issue #16).
 
 ## M6 — Optimization Engine
 
