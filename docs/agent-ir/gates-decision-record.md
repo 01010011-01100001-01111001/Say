@@ -162,6 +162,20 @@ in M3):**
 schema/host parts due before M3 (wire bindings, Level 2, and the
 report's detailed shape explicitly remain gated to their milestones).
 
+## M3 exit versioning decision
+
+The format stays at version `0.1` through M3 and M7's public-API
+work; there is no compatibility promise across minors before `1.0`
+(design §9). The validator supports exactly `{"0.1"}`. A version bump
+requires a schema PR that changes the schema constant, the validator's
+supported set, and the round-trip corpus together, with a migration
+note. Criteria for a future `1.0` (all required): a public host API is
+offered (M7), Level 1 bounded-run bindings are stable, at least one
+`0.x` minor has usage data reviewed against the §10 profile limits,
+and old-version documents are either migrated or explicitly rejected
+with a documented path. Until then, `0.1` is the only supported
+version and exporters always emit it.
+
 ## Not decided here (explicitly deferred)
 
 - Version governance beyond "bump = schema PR + corpus update":
