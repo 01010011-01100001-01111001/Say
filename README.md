@@ -88,6 +88,8 @@ defer verification.deinit(alloc);
 zig build            # build the say executable (currently prints its version)
 zig build test       # unit + integration tests (incl. normative fixture suites)
 zig build fuzz -- 20000   # mutation fuzz runner (seeded; CI runs this bounded)
+zig build native-diff     # interpreter-vs-native differential corpus (Debug)
+zig build native-diff -- --optimize release-fast --smoke
 zig fmt --check .    # formatting gate
 ```
 

@@ -68,4 +68,22 @@ pub fn build(b: *std.Build) void {
     const fuzz_cmd = b.addRunArtifact(fuzz_exe);
     fuzz_cmd.addPassthruArgs();
     fuzz_step.dependOn(&fuzz_cmd.step);
+
+    // Interpreter-vs-native differential harness (Milestone 5):
+    // zig build native-diff [-- --optimize <mode>] [--smoke]
+    const diff_exe = b.addExecutable(.{
+        .name = "say-native-diff",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/native_diff.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "say", .module = say_mod },
+            },
+        }),
+    });
+    const diff_step = b.step("native-diff", "Run the interpreter-vs-native differential corpus");
+    const diff_cmd = b.addRunArtifact(diff_exe);
+    diff_cmd.addPassthruArgs();
+    diff_step.dependOn(&diff_cmd.step);
 }

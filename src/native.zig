@@ -25,6 +25,7 @@
 //! following M5 slices; this module only emits and compiles nothing.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const source = @import("source.zig");
 const syntax = @import("syntax.zig");
@@ -580,6 +581,347 @@ pub fn emitZig(allocator: Allocator, program: *const icir.IcirProgram, options: 
 
     const bytes = try out.toOwnedSlice(arena_alloc);
     return .{ .arena = arena, .source = bytes };
+}
+
+// ---------------------------------------------------------------------------
+// Sandboxed compiler invocation (G4).
+
+pub const OptimizeMode = enum {
+    debug,
+    release_safe,
+    release_fast,
+    release_small,
+
+    pub fn zigFlag(self: OptimizeMode) []const u8 {
+        return switch (self) {
+            .debug => "-ODebug",
+            .release_safe => "-OReleaseSafe",
+            .release_fast => "-OReleaseFast",
+            .release_small => "-OReleaseSmall",
+        };
+    }
+};
+
+pub const BuildOptions = struct {
+    limits: NativeLimits = .{},
+    optimize: OptimizeMode = .debug,
+    /// Parent directory for fresh per-build workspaces (created if
+    /// missing). Relative to the caller's current working directory.
+    workspace_root: []const u8 = ".zig-cache/say-native",
+    /// Parent PATH to place in the child's allowlisted environment
+    /// (needed if the compiler invokes external tools). When null the
+    /// child environment contains only the workspace HOME/cache vars;
+    /// `zig` itself is always resolved using the parent environment.
+    path_env: ?[]const u8 = null,
+    /// Keep the workspace directory (generated source, caches) after
+    /// the build, e.g. for snapshot tests.
+    keep_source: bool = false,
+    timeout_ms: i64 = 120_000,
+    max_capture_bytes: usize = 1024 * 1024,
+};
+
+pub const BuildResult = struct {
+    arena: std.heap.ArenaAllocator,
+    success: bool,
+    timed_out: bool,
+    exit_code: ?u8,
+    stdout: []const u8,
+    stderr: []const u8,
+    stdout_truncated: bool,
+    stderr_truncated: bool,
+    /// Workspace path inside the caller's cwd (directory kept only
+    /// when `keep_source` was set; the path string is always valid
+    /// while the result is alive).
+    workspace_path: []const u8,
+
+    pub fn deinit(self: *BuildResult) void {
+        self.arena.deinit();
+    }
+};
+
+fn appendCapped(list: *std.ArrayList(u8), alloc: Allocator, bytes: []const u8, cap: usize, truncated: *bool) !void {
+    if (list.items.len >= cap) {
+        if (bytes.len > 0) truncated.* = true;
+        return;
+    }
+    const room = cap - list.items.len;
+    if (bytes.len > room) {
+        try list.appendSlice(alloc, bytes[0..room]);
+        truncated.* = true;
+    } else {
+        try list.appendSlice(alloc, bytes);
+    }
+}
+
+fn killProcessGroup(child: *std.process.Child) void {
+    switch (builtin.os.tag) {
+        .windows, .wasi => {},
+        else => {
+            if (child.id) |pid| {
+                std.posix.kill(-pid, std.posix.SIG.KILL) catch {};
+            }
+        },
+    }
+}
+
+/// Runs an argv-only child process in `cwd`, with an allowlisted
+/// environment, a wall-clock deadline (process-group kill on expiry),
+/// and stdout/stderr captured up to `max_capture_bytes` (truncated).
+/// Allocation is from `alloc`; returned slices live in `alloc` (an
+/// arena owned by the caller).
+pub const CapturedProcess = struct {
+    timed_out: bool = false,
+    exit_code: ?u8 = null,
+    stdout: []const u8 = &.{},
+    stderr: []const u8 = &.{},
+    stdout_truncated: bool = false,
+    stderr_truncated: bool = false,
+};
+
+const SpawnSpec = struct {
+    argv: []const []const u8,
+    cwd_path: []const u8,
+    env_map: ?*const std.process.Environ.Map,
+    stdin_file: ?std.Io.File = null,
+    timeout_ms: i64,
+    max_capture_bytes: usize,
+};
+
+pub const ProcessCaptureOptions = struct {
+    cwd_path: []const u8 = ".",
+    env_map: ?*const std.process.Environ.Map = null,
+    stdin_file: ?std.Io.File = null,
+    timeout_ms: i64 = 120_000,
+    max_capture_bytes: usize = 1024 * 1024,
+};
+
+/// Runs an argv-only child process with captured, capped stdout/stderr
+/// and a wall-clock deadline (process-group kill on POSIX). Shared by
+/// the sandboxed compiler invocation and the differential harness.
+pub fn runProcessCaptured(allocator: Allocator, io: std.Io, argv: []const []const u8, options: ProcessCaptureOptions) !CapturedProcess {
+    return runCaptured(allocator, io, .{
+        .argv = argv,
+        .cwd_path = options.cwd_path,
+        .env_map = options.env_map,
+        .stdin_file = options.stdin_file,
+        .timeout_ms = options.timeout_ms,
+        .max_capture_bytes = options.max_capture_bytes,
+    });
+}
+
+fn runCaptured(alloc: Allocator, io: std.Io, spec: SpawnSpec) !CapturedProcess {
+    const spawn_pgid: ?std.posix.pid_t = switch (builtin.os.tag) {
+        .windows, .wasi => null,
+        else => 0,
+    };
+    var child = try std.process.spawn(io, .{
+        .argv = spec.argv,
+        .cwd = .{ .path = spec.cwd_path },
+        .environ_map = spec.env_map,
+        .stdin = if (spec.stdin_file) |f| .{ .file = f } else .ignore,
+        .stdout = .pipe,
+        .stderr = .pipe,
+        .pgid = spawn_pgid,
+    });
+    defer child.kill(io);
+
+    var stdout_list: std.ArrayList(u8) = .empty;
+    var stderr_list: std.ArrayList(u8) = .empty;
+    var result: CapturedProcess = .{};
+
+    var mr_buf: std.Io.File.MultiReader.Buffer(2) = undefined;
+    var mr: std.Io.File.MultiReader = undefined;
+    mr.init(alloc, io, mr_buf.toStreams(), &.{ child.stdout.?, child.stderr.? });
+    defer mr.deinit();
+
+    const base_timeout: std.Io.Timeout = .{ .duration = .{
+        .raw = std.Io.Duration.fromMilliseconds(spec.timeout_ms),
+        .clock = .awake,
+    } };
+    const deadline = base_timeout.toDeadline(io);
+    while (true) {
+        mr.fill(4096, deadline) catch |err| switch (err) {
+            error.EndOfStream => break,
+            error.Timeout => {
+                result.timed_out = true;
+                break;
+            },
+            else => break,
+        };
+        try appendCapped(&stdout_list, alloc, mr.reader(0).buffered(), spec.max_capture_bytes, &result.stdout_truncated);
+        mr.reader(0).tossBuffered();
+        try appendCapped(&stderr_list, alloc, mr.reader(1).buffered(), spec.max_capture_bytes, &result.stderr_truncated);
+        mr.reader(1).tossBuffered();
+    }
+
+    if (result.timed_out) {
+        killProcessGroup(&child);
+        child.kill(io);
+    } else {
+        const term = try child.wait(io);
+        result.exit_code = switch (term) {
+            .exited => |code| code,
+            else => null,
+        };
+    }
+
+    result.stdout = try stdout_list.toOwnedSlice(alloc);
+    result.stderr = try stderr_list.toOwnedSlice(alloc);
+    return result;
+}
+
+/// Compiles a verified ICIR program to a native executable through a
+/// fresh sandboxed workspace (G4):
+/// - emits the Zig source inside a new `<workspace_root>/ws-<random>` dir;
+/// - invokes `zig build-exe` with an argument vector only, cwd set to
+///   the workspace, an allowlisted environment (PATH if provided,
+///   HOME and both Zig cache dirs inside the workspace), a wall-clock
+///   timeout (default 120 s) with process-group kill, and stdout/stderr
+///   captured up to 1 MiB (truncated);
+/// - on compiler success, atomically renames the produced artifact
+///   inside the workspace to `output_path` (relative to the caller's
+///   cwd);
+/// - removes the workspace on success and failure unless
+///   `keep_source` is set.
+pub fn buildNative(allocator: Allocator, io: std.Io, program: *const icir.IcirProgram, output_path: []const u8, options: BuildOptions) !BuildResult {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    errdefer arena.deinit();
+    const a = arena.allocator();
+
+    const fail = struct {
+        fn make(ar: std.heap.ArenaAllocator, al: Allocator, message: []const u8) BuildResult {
+            const owned = al.dupe(u8, message) catch "";
+            return .{
+                .arena = ar,
+                .success = false,
+                .timed_out = false,
+                .exit_code = null,
+                .stdout = &.{},
+                .stderr = owned,
+                .stdout_truncated = false,
+                .stderr_truncated = false,
+                .workspace_path = "",
+            };
+        }
+    }.make;
+
+    var emitted = emitZig(a, program, .{ .limits = options.limits }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidProgram => return fail(arena, a, "invalid ICIR program"),
+    };
+    const source_bytes = try a.dupe(u8, emitted.source);
+    emitted.deinit();
+
+    const cwd = std.Io.Dir.cwd();
+    cwd.createDirPath(io, options.workspace_root) catch |err|
+        return fail(arena, a, try std.fmt.allocPrint(a, "workspace root setup failed: {s}", .{@errorName(err)}));
+
+    var rand_bytes: [12]u8 = undefined;
+    io.random(&rand_bytes);
+    const hex_chars = "0123456789abcdef";
+    var hex_buf: [24]u8 = undefined;
+    for (rand_bytes, 0..) |byte, i| {
+        hex_buf[i * 2] = hex_chars[byte >> 4];
+        hex_buf[i * 2 + 1] = hex_chars[byte & 0xF];
+    }
+    const workspace_name = try std.fmt.allocPrint(a, "ws-{s}", .{hex_buf});
+    const workspace_path = try std.fs.path.join(a, &.{ options.workspace_root, workspace_name });
+
+    cwd.createDirPath(io, workspace_path) catch |err|
+        return fail(arena, a, try std.fmt.allocPrint(a, "workspace creation failed: {s}", .{@errorName(err)}));
+    var cleanup_workspace = true;
+    defer if (cleanup_workspace and !options.keep_source) {
+        cwd.deleteTree(io, workspace_path) catch {};
+    };
+
+    const main_path = try std.fs.path.join(a, &.{ workspace_path, "main.zig" });
+    cwd.writeFile(io, .{ .sub_path = main_path, .data = source_bytes }) catch |err|
+        return fail(arena, a, try std.fmt.allocPrint(a, "writing generated source failed: {s}", .{@errorName(err)}));
+
+    const global_cache = try std.fs.path.join(a, &.{ workspace_path, "zig-global-cache" });
+    const local_cache = try std.fs.path.join(a, &.{ workspace_path, "zig-local-cache" });
+    cwd.createDirPath(io, global_cache) catch |err|
+        return fail(arena, a, try std.fmt.allocPrint(a, "cache setup failed: {s}", .{@errorName(err)}));
+    cwd.createDirPath(io, local_cache) catch |err|
+        return fail(arena, a, try std.fmt.allocPrint(a, "cache setup failed: {s}", .{@errorName(err)}));
+
+    var env_map = std.process.Environ.Map.init(a);
+    if (options.path_env) |path| try env_map.put("PATH", path);
+    try env_map.put("HOME", workspace_path);
+    try env_map.put("ZIG_GLOBAL_CACHE_DIR", global_cache);
+    try env_map.put("ZIG_LOCAL_CACHE_DIR", local_cache);
+
+    const argv = [_][]const u8{
+        "zig",
+        "build-exe",
+        "main.zig",
+        "-femit-bin=say-program",
+        "--cache-dir",
+        local_cache,
+        "--global-cache-dir",
+        global_cache,
+        options.optimize.zigFlag(),
+    };
+
+    const run_result = runCaptured(a, io, .{
+        .argv = &argv,
+        .cwd_path = workspace_path,
+        .env_map = &env_map,
+        .timeout_ms = options.timeout_ms,
+        .max_capture_bytes = options.max_capture_bytes,
+    }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return fail(arena, a, try std.fmt.allocPrint(a, "compiler invocation failed: {s}", .{@errorName(err)})),
+    };
+
+    if (run_result.timed_out) {
+        return .{
+            .arena = arena,
+            .success = false,
+            .timed_out = true,
+            .exit_code = null,
+            .stdout = run_result.stdout,
+            .stderr = run_result.stderr,
+            .stdout_truncated = run_result.stdout_truncated,
+            .stderr_truncated = run_result.stderr_truncated,
+            .workspace_path = workspace_path,
+        };
+    }
+
+    if (run_result.exit_code == null or run_result.exit_code.? != 0) {
+        return .{
+            .arena = arena,
+            .success = false,
+            .timed_out = false,
+            .exit_code = run_result.exit_code,
+            .stdout = run_result.stdout,
+            .stderr = run_result.stderr,
+            .stdout_truncated = run_result.stdout_truncated,
+            .stderr_truncated = run_result.stderr_truncated,
+            .workspace_path = workspace_path,
+        };
+    }
+
+    const artifact_path = try std.fs.path.join(a, &.{ workspace_path, "say-program" });
+    cwd.rename(artifact_path, cwd, output_path, io) catch |err| {
+        return fail(arena, a, try std.fmt.allocPrint(a, "finalizing artifact failed: {s}", .{@errorName(err)}));
+    };
+    cleanup_workspace = false;
+    if (!options.keep_source) {
+        cwd.deleteTree(io, workspace_path) catch {};
+    }
+
+    return .{
+        .arena = arena,
+        .success = true,
+        .timed_out = false,
+        .exit_code = 0,
+        .stdout = run_result.stdout,
+        .stderr = run_result.stderr,
+        .stdout_truncated = run_result.stdout_truncated,
+        .stderr_truncated = run_result.stderr_truncated,
+        .workspace_path = workspace_path,
+    };
 }
 
 // ---------------------------------------------------------------------------
