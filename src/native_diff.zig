@@ -10,8 +10,9 @@
 //!
 //! Usage: `zig build native-diff [-- --optimize <mode>] [--smoke] [--optimized] [--timeout-ms <n>]`
 //! (`--optimize` ∈ debug | release-safe | release-fast | release-small;
-//! `--optimized` additionally runs TFOLD-01 over the lowered ICIR
-//! before building, still comparing against the interpreter oracle).
+//! `--optimized` additionally runs the ICIR optimizer (TFOLD-01 and
+//! DCE-01) over the lowered ICIR before building, still comparing
+//! against the interpreter oracle).
 
 const std = @import("std");
 const say = @import("say");
@@ -95,6 +96,18 @@ const text_cmp_src =
     "say a is not equal to b\n" ++
     "say b is greater than or equal to a\n";
 const line_src = "let line be read text\nsay line + \"!\"\n";
+const dce_pure_src =
+    "define work with a as integer, b as integer returning integer:\n" ++
+    "    let c1 be a is less than b\n" ++
+    "    let c2 be not c1\n" ++
+    "    let t1 be \"unused\"\n" ++
+    "    return a + b\n" ++
+    "say work(10, 20)\n";
+const dce_trap_src =
+    "define f with x as integer returning integer:\n" ++
+    "    let dead_div be x / 0\n" ++
+    "    return x\n" ++
+    "say f(5)\n";
 
 const cases = [_]Case{
     // §13 representative programs.
@@ -147,9 +160,13 @@ const cases = [_]Case{
     .{ .name = "empty_line_input", .source = line_src, .stdin = "\n" },
     .{ .name = "repeat_zero", .source = "repeat 0 times:\n    say 1\nsay \"done\"\n" },
     .{ .name = "bool_say", .source = "say true\nsay false\n" },
+    .{ .name = "dce_pure", .source = dce_pure_src },
+    .{ .name = "dce_trap", .source = dce_trap_src },
+    .{ .name = "dce_steps_fail", .source = "let unused be 1 is less than 2\nsay 9\n", .limits = .{ .steps = 5 } },
+    .{ .name = "dce_steps_pass", .source = "let unused be 1 is less than 2\nsay 9\n", .limits = .{ .steps = 6 } },
 };
 
-const smoke_names = [_][]const u8{ "s13_1_hello", "s13_4_fib", "int02_div_min", "res04_fail" };
+const smoke_names = [_][]const u8{ "s13_1_hello", "s13_4_fib", "int02_div_min", "res04_fail", "dce_pure" };
 
 fn parseOptimizeMode(text: []const u8) ?say.native.OptimizeMode {
     if (std.mem.eql(u8, text, "debug")) return .debug;
@@ -176,7 +193,8 @@ pub fn main(init: std.process.Init) !u8 {
     var use_optimizer = false;
     var timeout_ms: i64 = 120_000;
     {
-        var args = init.minimal.args.iterate();
+        var args = try init.minimal.args.iterateAllocator(alloc);
+        defer args.deinit();
         _ = args.next();
         while (args.next()) |arg| {
             if (std.mem.eql(u8, arg, "--smoke")) {
@@ -264,7 +282,7 @@ pub fn main(init: std.process.Init) !u8 {
         };
 
         // 3. Build native executable through the sandboxed build path
-        //    (optionally over the TFOLD-optimized ICIR).
+        //    (optionally over the optimized ICIR).
         var opt_result: ?say.optimize.OptimizeResult = null;
         defer if (opt_result) |*o| o.deinit();
         const build_program: *const say.icir.IcirProgram = if (use_optimizer) blk: {

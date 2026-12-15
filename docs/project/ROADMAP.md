@@ -1,6 +1,6 @@
 # SAY Project Roadmap
 
-Last updated: 2026-12-15
+Last updated: 2026-12-16
 
 This is the coordination-level long-term plan. Technical detail and acceptance
 tests live in `docs/architecture/implementation-roadmap.md` (M0–M7), which this
@@ -110,9 +110,8 @@ current snapshot.
 - **Acceptance criteria:** Zero semantic differences on differential corpus;
   each accepted transform shows measured benefit within the G5 budget.
 - **Current status:** **In Progress (gate closed)** — G5 closed in
-  PR #29; optimizer skeleton + TFOLD-01 implemented on
-  `feat/m6-optimizer` (pending review/merge); DCE-01 follows
-  (issue #17).
+  PR #29; optimizer skeleton + TFOLD-01 merged in PR #30; DCE-01
+  implemented on `feat/m6-dce-01` (pending review/merge; issue #17).
 
 ## M7 — Agent Tooling and Sandboxed Execution
 
