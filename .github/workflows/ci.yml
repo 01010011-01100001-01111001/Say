@@ -40,8 +40,8 @@ jobs:
       - name: Run mutation fuzz (bounded)
         run: zig build fuzz -Doptimize=ReleaseSafe -- 20000
 
-      - name: Differential corpus: interpreter vs native (Debug)
+      - name: Differential corpus - interpreter vs native (Debug)
         run: zig build native-diff
 
-      - name: Differential smoke: interpreter vs native (ReleaseFast)
+      - name: Differential smoke - interpreter vs native (ReleaseFast)
         run: zig build native-diff -- --optimize release-fast --smoke
