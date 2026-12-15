@@ -35,6 +35,10 @@ pub const icir = @import("icir.zig");
 /// (Milestone 5).
 pub const native = @import("native.zig");
 
+/// ICIR optimizer: identity skeleton and the TFOLD-01 constant-folding
+/// transform with optimization reports (Milestone 6, gate G5).
+pub const optimize = @import("optimize.zig");
+
 /// Compiler version reported by the `say` executable.
 pub const version = "0.0.0";
 
@@ -58,4 +62,5 @@ test {
     _ = @import("agent_ir.zig");
     _ = @import("icir.zig");
     _ = @import("native.zig");
+    _ = @import("optimize.zig");
 }

@@ -631,7 +631,7 @@ fn expectedInstrEffects(
     };
 }
 
-fn computeAllEffects(arena: Allocator, program: *IcirProgram) LowerError!void {
+pub fn computeAllEffects(arena: Allocator, program: *IcirProgram) LowerError!void {
     const total = program.functions.len + 1;
     const summaries = try arena.alloc(FuncEffects, total);
     for (summaries) |*summary| summary.* = .{};

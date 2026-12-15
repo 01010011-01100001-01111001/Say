@@ -13,10 +13,10 @@ predictable execution semantics, and no AI dependency at runtime.
 
 - **Milestone ID:** M6
 - **Name:** Optimization Engine
-- **Status:** In Progress — G5 cost model drafted on `docs/m6-g5`
-  (pending review/merge; closes the gate). M5 completed
-  (PR #25/#26/#27; full 46-case corpus passes at both Debug and
-  ReleaseFast). M4–M1 completed (PR #21/#14/#10/#7 and earlier)
+- **Status:** In Progress — G5 closed and merged (PR #29); optimizer
+  skeleton + TFOLD-01 implemented on `feat/m6-optimizer` (pending
+  review/merge). M5 completed (PR #25/#26/#27); M4–M1 completed
+  (PR #21/#14/#10/#7 and earlier)
 - **Objective:** Close G5 (benchmark workloads/baselines, compile-time
   budget, per-transform benefit criteria), then ship individually
   whitelisted, differentially verified transforms. See
@@ -65,7 +65,8 @@ M1–M5 are complete; the optimizer is identity (absent) until G5/M6.
 | M5 ICIR charge instructions (§8.1 step charges) | Hasan Mohamed | `feat/m5-backend` | Completed — merged in PR #25 |
 | M5 Zig emitter + runtime helpers | Hasan Mohamed | `feat/m5-emitter` | Completed — merged in PR #26 |
 | M5 sandboxed build invocation + differential harness | Hasan Mohamed | `feat/m5-native-harness` | Completed — merged in PR #27 (issue #16 closed) |
-| M6 gate G5 cost model | Hasan Mohamed | `docs/m6-g5` | In Progress — decision record drafted (`g5-cost-model.md`), pending review/merge; no optimizer code until G5 closes |
+| M6 gate G5 cost model | Hasan Mohamed | `docs/m6-g5` | Completed — merged in PR #29 |
+| M6 optimizer skeleton + TFOLD-01 | Hasan Mohamed | `feat/m6-optimizer` | In Progress — implemented, pending review/merge (issue #17) |
 
 ## Pending Decisions
 
@@ -89,19 +90,18 @@ M1–M5 are complete; the optimizer is identity (absent) until G5/M6.
 
 ## Next Step
 
-Review and merge the G5 cost model (`docs/m6-g5`:
-`g5-cost-model.md` — workloads W1–W5, baselines B1–B3, budgets,
-benefit criteria, TFOLD-01/DCE-01 whitelist order; ADR-0002/0007
-amended). Then start M6 implementation on its own branch: identity
-optimizer skeleton + report emission, then TFOLD-01 (issue #17).
-Continuous fuzzing runs via the project mutation runner
-(`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
-builtin fuzzer fails in its own harness (corrupted coverage file,
-reproduced on a minimal single-file project).
+Review and merge the M6 optimizer slice (`feat/m6-optimizer`:
+identity-by-default pipeline with TFOLD-01 constant folding +
+dead-literal cleanup, optimization report with verification status,
+deep-copy input immutability, emitter defined-register fix, and
+`--optimized` differential smoke in CI). Then DCE-01 on the same
+branch (issue #17). Continuous fuzzing runs via the project mutation
+runner (`zig build fuzz`, wired in CI; issue #20) because the Zig
+0.17.1 builtin fuzzer fails in its own harness (corrupted coverage
+file, reproduced on a minimal single-file project).
 
 ## Last Updated
 
 2026-12-15 — M5 completed (PR #25/#26/#27; issue #16 closed). G5
-cost model drafted on `docs/m6-g5` (pending review/merge; issue #17),
-with measured baselines (interpreter 1,271 ms vs native 39 ms on the
-10M-loop workload).
+closed and merged (PR #29). M6 optimizer skeleton + TFOLD-01
+implemented on `feat/m6-optimizer` (pending review/merge; issue #17).

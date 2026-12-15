@@ -514,7 +514,33 @@ fn emitFunction(out: *std.ArrayList(u8), alloc: Allocator, program: *const icir.
         );
     }
 
+    // Declare only registers that some instruction (or the parameter
+    // prologue) defines. Optimizer cleanup can remove the defining
+    // instruction of a now-unused temporary; declaring it anyway
+    // would be an unused-local compile error in Zig.
+    const defined = try alloc.alloc(bool, func.regs.len);
+    for (defined) |*flag| flag.* = false;
+    for (func.params) |param_reg| defined[param_reg] = true;
+    for (func.blocks) |*block| {
+        for (block.instrs) |*instr| {
+            const dst: ?u32 = switch (instr.kind) {
+                .integer_literal => |v| v.dst,
+                .text_literal => |v| v.dst,
+                .boolean_literal => |v| v.dst,
+                .binary => |v| v.dst,
+                .unary => |v| v.dst,
+                .call => |v| v.dst,
+                .read_text => |v| v.dst,
+                .assign => |v| v.dst,
+                else => null,
+            };
+            if (dst) |d| {
+                if (d < defined.len) defined[d] = true;
+            }
+        }
+    }
     for (func.regs, 0..) |reg, i| {
+        if (!defined[i]) continue;
         try out.print(alloc, "    var r{d}: {s} = undefined;\n", .{ i, typeName(reg.ty) });
     }
     for (func.params, 0..) |param_reg, i| {
