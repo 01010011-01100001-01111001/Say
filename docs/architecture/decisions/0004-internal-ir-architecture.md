@@ -1,8 +1,9 @@
 # ADR-0004: Internal IR architecture (Typed HIR first; ICIR at M4)
 
-Status: **Amended** (M0 audit corrections, AUD-08/AUD-13). Typed HIR as
-the convergence and v0.1 execution form is accepted. ICIR is deferred to
-M4 (native path only); the standalone Intent Graph is deferred beyond
+Status: **Amended** (M0 audit corrections, AUD-08/AUD-13) — **ICIR
+implemented at M4** (PR #21). Typed HIR as the convergence and v0.1
+execution form is accepted. ICIR (native path only) is implemented as
+decided below; the standalone Intent Graph remains deferred beyond
 v0.1 unless M6 demonstrates a concrete need.
 
 ## Context
@@ -61,11 +62,18 @@ IR independent of internal design (ADR-0003).
   with no v0.1 consumer; introducing one later requires demonstrating
   need and amending this ADR.
 
-## Unresolved questions
+## Resolved at M4
 
 - Exact ICIR operation set, especially calls, text ops, and terminator
-  forms; mutable-slot vs. SSA discipline for `set`. (Assigned: M4 design.)
-- Where effect summaries are computed (HIR annotations vs. ICIR fixpoint).
-  (Assigned: M4.)
+  forms; mutable-slot vs. SSA discipline for `set`: **mutable-slot
+  discipline adopted** (one register slot per binding, `assign`
+  redefines it; value instructions define fresh temporaries), as
+  implemented and documented in `src/icir.zig`.
+- Where effect summaries are computed (HIR annotations vs. ICIR fixpoint):
+  **ICIR-level fixpoint** over the call graph, seeded from instruction
+  annotations (HIR summaries remain as the starting evidence).
+
+## Unresolved questions
+
 - ~~Interpreter executes HIR or ICIR~~ Resolved at M0 (AUD-08): HIR.
 - Intent Graph granularity, if ever introduced. (Assigned: M6 need review.)

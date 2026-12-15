@@ -30,6 +30,7 @@ pub const ParseDiagCode = enum {
     expected_expression,
     expected_colon,
     expected_times,
+    deep_nesting_exceeded,
 
     pub fn asStr(self: ParseDiagCode) []const u8 {
         return switch (self) {
@@ -44,6 +45,7 @@ pub const ParseDiagCode = enum {
             .expected_expression => "SAY-PARSE-009",
             .expected_colon => "SAY-PARSE-010",
             .expected_times => "SAY-PARSE-011",
+            .deep_nesting_exceeded => "SAY-PARSE-012",
         };
     }
 };
@@ -231,12 +233,20 @@ fn spanFrom(start: Span, end: Span) Span {
     };
 }
 
+/// Maximum expression/block nesting accepted by the parser. The same
+/// 256 bound as the Agent IR document nesting limit (§10): deeper
+/// nesting is a diagnostic (`SAY-PARSE-012`), never a crash from
+/// unbounded recursive descent on adversarial input.
+pub const max_nesting_depth = 256;
+
 const Parser = struct {
     gpa: Allocator,
     arena: Allocator,
     tokens: []const Token,
     pos: usize = 0,
     diagnostics: *std.ArrayList(ParseDiagnostic),
+    expr_depth: usize = 0,
+    block_depth: usize = 0,
 
     fn isAtEnd(self: *const Parser) bool {
         return self.pos >= self.tokens.len or self.peek().kind == .eof;
@@ -459,6 +469,12 @@ const Parser = struct {
     }
 
     fn parseBlock(self: *Parser) ![]Stmt {
+        if (self.block_depth >= max_nesting_depth) {
+            try self.addDiag(.deep_nesting_exceeded, self.peek().span, "block nesting exceeds the maximum depth");
+            return try self.emptyStmts();
+        }
+        self.block_depth += 1;
+        defer self.block_depth -= 1;
         if (self.peek().kind != .newline) {
             try self.addDiag(.expected_newline_after_colon, self.peek().span, "expected newline and indent after ':' (blocks cannot start on the same line)");
             return try self.emptyStmts();
@@ -673,6 +689,12 @@ const Parser = struct {
     // The explicit error set breaks the inferred-error-set cycle in
     // the recursive-descent call chain (parseExpr → … → parsePrimary).
     fn parseExpr(self: *Parser) Allocator.Error!?*Expr {
+        if (self.expr_depth >= max_nesting_depth) {
+            try self.addDiag(.deep_nesting_exceeded, self.peek().span, "expression nesting exceeds the maximum depth");
+            return null;
+        }
+        self.expr_depth += 1;
+        defer self.expr_depth -= 1;
         return try self.parseOr();
     }
 
@@ -698,6 +720,12 @@ const Parser = struct {
 
     fn parseNot(self: *Parser) !?*Expr {
         if (self.peek().kind == .not) {
+            if (self.expr_depth >= max_nesting_depth) {
+                try self.addDiag(.deep_nesting_exceeded, self.peek().span, "expression nesting exceeds the maximum depth");
+                return null;
+            }
+            self.expr_depth += 1;
+            defer self.expr_depth -= 1;
             const op = self.advance();
             const operand = (try self.parseNot()) orelse return null;
             const expr = try self.newExpr();
@@ -765,6 +793,12 @@ const Parser = struct {
 
     fn parseUnary(self: *Parser) !?*Expr {
         if (self.peek().kind == .minus) {
+            if (self.expr_depth >= max_nesting_depth) {
+                try self.addDiag(.deep_nesting_exceeded, self.peek().span, "expression nesting exceeds the maximum depth");
+                return null;
+            }
+            self.expr_depth += 1;
+            defer self.expr_depth -= 1;
             const op = self.advance();
             const operand = (try self.parseUnary()) orelse return null;
             const expr = try self.newExpr();
@@ -1196,4 +1230,50 @@ fn testOneParserInput(_: void, smith: *std.testing.Smith) !void {
     defer lexed.deinit(std.testing.allocator);
     var parsed = try parseProgram(std.testing.allocator, lexed.tokens.items);
     defer parsed.deinit(std.testing.allocator);
+}
+
+test "deep nesting is a diagnostic, never a crash (review probe regression)" {
+    const alloc = std.testing.allocator;
+
+    // 100k nested parentheses (the original stack-overflow probe).
+    {
+        var buf: std.ArrayList(u8) = .empty;
+        defer buf.deinit(alloc);
+        try buf.appendSlice(alloc, "say ");
+        try buf.appendNTimes(alloc, '(', 100_000);
+        try buf.appendSlice(alloc, "1");
+        try buf.appendNTimes(alloc, ')', 100_000);
+        try buf.append(alloc, '\n');
+        try expectParseCode(buf.items, .deep_nesting_exceeded);
+    }
+    // Long unary-minus chain.
+    {
+        var buf: std.ArrayList(u8) = .empty;
+        defer buf.deinit(alloc);
+        try buf.appendSlice(alloc, "say ");
+        try buf.appendNTimes(alloc, '-', 5_000);
+        try buf.appendSlice(alloc, "1\n");
+        try expectParseCode(buf.items, .deep_nesting_exceeded);
+    }
+    // Long `not` chain.
+    {
+        var buf: std.ArrayList(u8) = .empty;
+        defer buf.deinit(alloc);
+        try buf.appendSlice(alloc, "say ");
+        for (0..5_000) |_| try buf.appendSlice(alloc, "not ");
+        try buf.appendSlice(alloc, "true\n");
+        try expectParseCode(buf.items, .deep_nesting_exceeded);
+    }
+    // Deeply nested blocks (300 nested ifs).
+    {
+        var buf: std.ArrayList(u8) = .empty;
+        defer buf.deinit(alloc);
+        for (0..300) |level| {
+            try buf.appendNTimes(alloc, ' ', level * 4);
+            try buf.appendSlice(alloc, "if true:\n");
+        }
+        try buf.appendNTimes(alloc, ' ', 300 * 4);
+        try buf.appendSlice(alloc, "say 1\n");
+        try expectParseCode(buf.items, .deep_nesting_exceeded);
+    }
 }

@@ -3124,3 +3124,41 @@ test "exporter: INT64_MIN literal exports canonically and round-trips" {
     defer run_result.deinit();
     try std.testing.expectEqualStrings("0\n", run_result.stdout);
 }
+
+test "source and Agent IR executions agree (§13 sources round-tripped)" {
+    const cases = [_]struct { src: []const u8, stdin: []const u8, expected: []const u8 }{
+        .{ .src = hello_doc_src, .stdin = "", .expected = "Hello, World!\n" },
+        .{
+            .src = "mutable count be 0\nrepeat 4 times:\n    set count to count + 1\nsay count\n",
+            .stdin = "",
+            .expected = "4\n",
+        },
+        .{
+            .src = "let name be read text\nsay \"Hello, \" + name + \"!\"\n",
+            .stdin = "Ada\n",
+            .expected = "Hello, Ada!\n",
+        },
+        .{ .src = fib_doc_src, .stdin = "", .expected = "55\n" },
+    };
+    for (cases) |case| {
+        var unit = try checkSourceProgram(case.src);
+        defer unit.deinit();
+        var direct = try evalHir(&unit.checked.hir.?, case.stdin);
+        defer direct.deinit();
+        var exported = try exportDocument(std.testing.allocator, &unit.checked.hir.?, .{
+            .program_id = "equiv",
+            .source_id = "main.say",
+        });
+        defer exported.deinit();
+        var parsed_doc = try parseDocument(std.testing.allocator, exported.bytes);
+        defer parsed_doc.deinit(std.testing.allocator);
+        var imported = try importDocument(std.testing.allocator, &parsed_doc.document.?);
+        defer imported.deinit(std.testing.allocator);
+        var via_ir = try evalHir(&imported.hir.?, case.stdin);
+        defer via_ir.deinit();
+        try std.testing.expectEqual(eval.Outcome.completed, direct.outcome);
+        try std.testing.expectEqual(eval.Outcome.completed, via_ir.outcome);
+        try std.testing.expectEqualStrings(case.expected, direct.stdout);
+        try std.testing.expectEqualStrings(direct.stdout, via_ir.stdout);
+    }
+}
