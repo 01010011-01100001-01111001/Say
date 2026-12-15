@@ -93,11 +93,10 @@ current snapshot.
   interpreter-vs-native harness.
 - **Acceptance criteria:** Full corpus matches outputs, error kinds, and
   configured logical limits; deterministic generated source.
-- **Current status:** **In Progress (gate closed)** — G4 closed in
-  PR #22; charge-instruction slice merged (PR #25) and Zig emitter
-  merged (PR #26); sandboxed invocation + differential harness
-  implemented on `feat/m5-native-harness` (pending review/merge);
-  full ReleaseFast corpus acceptance next (issue #16).
+- **Current status:** **Completed** — G4 closed in PR #22;
+  charge instructions (PR #25), Zig emitter (PR #26), sandboxed
+  invocation + differential harness (PR #27); full 46-case corpus
+  passes at Debug (CI) and ReleaseFast (local).
 
 ## M6 — Optimization Engine
 
@@ -110,7 +109,9 @@ current snapshot.
 - **Expected deliverables:** Optimizer pass + optimization reports.
 - **Acceptance criteria:** Zero semantic differences on differential corpus;
   each accepted transform shows measured benefit within the G5 budget.
-- **Current status:** Not Started (gated). Optimizer is identity until then.
+- **Current status:** **In Progress (gate)** — G5 cost-model drafting
+  on `docs/m6-g5`; optimizer remains identity/absent until G5 closes
+  (issue #17).
 
 ## M7 — Agent Tooling and Sandboxed Execution
 
@@ -147,7 +148,7 @@ current snapshot.
 ## Dependency summary
 
 ```text
-Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 ✓ ──► M4 ✓ ──► M5 (G4)
+Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 ✓ ──► M4 ✓ ──► M5 ✓ (G4)
                                                 │            └──► M6 (G5, needs M4/M2)
                                                 └────► M7 ──► M8
 ```
