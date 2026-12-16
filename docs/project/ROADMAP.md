@@ -150,8 +150,9 @@ current snapshot.
 - **Current status:** **In Progress** — benchmark harness merged
   (PR #37, `docs/benchmarking.md`), diagnostics catalogue merged
   (PR #38), CI parallelization merged (PR #39), compiler version
-  `0.1.0` merged (PR #40; issue #19). Fuzz-seed expansion,
-  conformance gating, and beta criteria follow.
+  `0.1.0` merged (PR #40; issue #19). Fuzz-seed expansion drafted
+  on `feat/fuzz-seeds` (pending review/merge); conformance gating
+  and beta criteria follow.
 
 ## Dependency summary
 
