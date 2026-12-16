@@ -152,6 +152,6 @@ current snapshot.
 
 ```text
 Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 ✓ ──► M4 ✓ ──► M5 ✓ (G4)
-                                                │            └──► M6 (G5, needs M4/M2)
+                                                │            └──► M6 ✓ (G5)
                                                 └────► M7 ──► M8
 ```
