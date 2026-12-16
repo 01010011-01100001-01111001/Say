@@ -278,7 +278,7 @@ fn cmdCheck(alloc: Allocator, io: std.Io, path: []const u8, err_w: *std.Io.Write
     return 0;
 }
 
-fn cmdRunInterpreted(alloc: Allocator, io: std.Io, path: []const u8, ctx: CliContext, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
+fn cmdRunInterpreted(alloc: Allocator, io: std.Io, path: []const u8, ctx: CliContext, parsed_args: ParsedArgs, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
     const src_text = readSourceFile(alloc, io, path) catch {
         try err_w.print("{s}: error: could not read file\n", .{path});
         return 2;
@@ -296,6 +296,40 @@ fn cmdRunInterpreted(alloc: Allocator, io: std.Io, path: []const u8, ctx: CliCon
     defer if (owned_stdin) |owned| alloc.free(owned);
     var result = try eval.run(alloc, &loaded.checked.hir.?, .{ .stdin = stdin_bytes });
     defer result.deinit();
+
+    if (parsed_args.json) {
+        var env_arena = std.heap.ArenaAllocator.init(alloc);
+        defer env_arena.deinit();
+        const ea = env_arena.allocator();
+        var envelope: host.RunEnvelope = .{
+            .arena = env_arena,
+            .status = .ok,
+            .stdout = result.stdout,
+            .usage = result.usage,
+        };
+        const code: u8 = switch (result.outcome) {
+            .completed, .stopped => blk: {
+                envelope.status = .ok;
+                break :blk @as(u8, 0);
+            },
+            .runtime_error => |re| blk: {
+                envelope.status = .runtime_error;
+                envelope.error_kind = re.kind;
+                envelope.error_span = re.span;
+                break :blk @as(u8, 3);
+            },
+            .limit_exceeded => |le| blk: {
+                envelope.status = .limit_exceeded;
+                envelope.limit_kind = le.kind;
+                envelope.error_span = le.span;
+                break :blk @as(u8, 4);
+            },
+        };
+        const json = try envelope.toJson(ea);
+        try out_w.writeAll(json);
+        return code;
+    }
+
     try out_w.writeAll(result.stdout);
     return switch (result.outcome) {
         .completed, .stopped => 0,
@@ -311,6 +345,7 @@ fn cmdRunInterpreted(alloc: Allocator, io: std.Io, path: []const u8, ctx: CliCon
 }
 
 fn cmdRunNative(alloc: Allocator, io: std.Io, path: []const u8, ctx: CliContext, parsed_args: ParsedArgs, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
+    _ = out_w; // streaming: the child inherits the real stdio directly
     const src_text = readSourceFile(alloc, io, path) catch {
         try err_w.print("{s}: error: could not read file\n", .{path});
         return 2;
@@ -350,20 +385,22 @@ fn cmdRunNative(alloc: Allocator, io: std.Io, path: []const u8, ctx: CliContext,
 
     var empty_env = std.process.Environ.Map.init(alloc);
     defer empty_env.deinit();
-    const captured = try native.runProcessCaptured(alloc, io, &.{exe_path}, .{
+    // Streaming run: the child inherits (or is redirected to) the real
+    // stdio, so output appears in real time at any size. Logical limits
+    // are enforced by the generated program itself.
+    const streamed = try native.runProcessStreaming(io, &.{exe_path}, .{
         .env_map = &empty_env,
         .stdin_file = ctx.stdin_file orelse std.Io.File.stdin(),
-        .max_capture_bytes = 4 * 1024 * 1024,
     });
-    defer alloc.free(@constCast(captured.stdout));
-    defer alloc.free(@constCast(captured.stderr));
-    try out_w.writeAll(captured.stdout);
-    try err_w.writeAll(captured.stderr);
-    if (captured.timed_out) {
+    if (streamed.timed_out) {
         try err_w.print("{s}: error: native run timed out\n", .{path});
         return 2;
     }
-    return captured.exit_code orelse 2;
+    if (streamed.signaled) {
+        try err_w.print("{s}: error: native program terminated by signal\n", .{path});
+        return 2;
+    }
+    return streamed.exit_code orelse 2;
 }
 
 fn cmdBuild(alloc: Allocator, io: std.Io, path: []const u8, ctx: CliContext, parsed_args: ParsedArgs, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
@@ -457,7 +494,7 @@ fn cmdExplain(alloc: Allocator, io: std.Io, path: []const u8, parsed_args: Parse
     return 0;
 }
 
-fn cmdValidate(alloc: Allocator, io: std.Io, path: []const u8, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
+fn cmdValidate(alloc: Allocator, io: std.Io, path: []const u8, parsed_args: ParsedArgs, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
     const bytes = readSourceFile(alloc, io, path) catch {
         try err_w.print("{s}: error: could not read file\n", .{path});
         return 2;
@@ -467,16 +504,37 @@ fn cmdValidate(alloc: Allocator, io: std.Io, path: []const u8, err_w: *std.Io.Wr
     defer parsed_doc.deinit(alloc);
     var any_error = false;
     for (parsed_doc.diagnostics.items) |diag| {
-        try printDiagLine(err_w, path, diag.code.asStr(), diag.span, diag.message);
+        if (!parsed_args.json) try printDiagLine(err_w, path, diag.code.asStr(), diag.span, diag.message);
         any_error = true;
     }
+    var imported_opt: ?agent_ir.ImportOutcome = null;
+    defer if (imported_opt) |*imp| imp.deinit(alloc);
     if (parsed_doc.document) |*doc| {
-        var imported = try agent_ir.importDocument(alloc, doc);
-        defer imported.deinit(alloc);
-        for (imported.diagnostics.items) |diag| {
-            try printDiagLine(err_w, path, diag.code.asStr(), diag.span, diag.message);
+        imported_opt = try agent_ir.importDocument(alloc, doc);
+        for (imported_opt.?.diagnostics.items) |diag| {
+            if (!parsed_args.json) try printDiagLine(err_w, path, diag.code.asStr(), diag.span, diag.message);
             any_error = true;
         }
+    }
+    if (parsed_args.json) {
+        var env_arena = std.heap.ArenaAllocator.init(alloc);
+        defer env_arena.deinit();
+        const ea = env_arena.allocator();
+        var diags: std.ArrayList(agent_ir.ValDiagnostic) = .empty;
+        errdefer diags.deinit(ea);
+        for (parsed_doc.diagnostics.items) |diag| try diags.append(ea, diag);
+        if (imported_opt) |*imp| {
+            for (imp.diagnostics.items) |diag| try diags.append(ea, diag);
+        }
+        const owned_diags = try diags.toOwnedSlice(ea);
+        const envelope: host.RunEnvelope = .{
+            .arena = env_arena,
+            .status = if (any_error) .diagnostics else .ok,
+            .diagnostics = owned_diags,
+        };
+        const json = try envelope.toJson(ea);
+        try out_w.writeAll(json);
+        return if (any_error) 1 else 0;
     }
     if (any_error) return 1;
     try out_w.print("{s}: ok\n", .{path});
@@ -506,8 +564,8 @@ pub fn runCli(allocator: Allocator, io: std.Io, args: []const []const u8, ctx: C
     }
 
     const parsed_args = (try parseCommandArgs(args[2..], err_w, std.mem.eql(u8, command, "run"))) orelse return 2;
-    if (parsed_args.json and !std.mem.eql(u8, command, "explain")) {
-        try err_w.print("error: --json is only valid for `say explain`\n", .{});
+    if (parsed_args.json and !std.mem.eql(u8, command, "explain") and !std.mem.eql(u8, command, "run") and !std.mem.eql(u8, command, "validate")) {
+        try err_w.print("error: --json is only valid for `say run`, `say validate`, and `say explain`\n", .{});
         return 2;
     }
     const path = parsed_args.positional orelse {
@@ -527,7 +585,7 @@ pub fn runCli(allocator: Allocator, io: std.Io, args: []const []const u8, ctx: C
             try err_w.print("error: --optimized/-o are not valid for `say validate`\n", .{});
             return 2;
         }
-        return cmdValidate(allocator, io, path, err_w, out_w);
+        return cmdValidate(allocator, io, path, parsed_args, err_w, out_w);
     }
     if (std.mem.eql(u8, command, "run")) {
         if (parsed_args.output != null) {
@@ -541,7 +599,7 @@ pub fn runCli(allocator: Allocator, io: std.Io, args: []const []const u8, ctx: C
             try err_w.print("error: --optimized requires --native\n", .{});
             return 2;
         }
-        return cmdRunInterpreted(allocator, io, path, ctx, err_w, out_w);
+        return cmdRunInterpreted(allocator, io, path, ctx, parsed_args, err_w, out_w);
     }
     if (std.mem.eql(u8, command, "build")) {
         return cmdBuild(allocator, io, path, ctx, parsed_args, err_w, out_w);
@@ -750,4 +808,40 @@ test "cli explain prints text and JSON optimization reports" {
     try std.testing.expectEqual(@as(u8, 0), cap_json.code);
     try std.testing.expect(std.mem.indexOf(u8, cap_json.out.writer.buffered(), "\"rule\": \"TFOLD-01\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, cap_json.out.writer.buffered(), "\"status\": \"applied\"") != null);
+}
+
+test "cli run --json and validate --json emit envelopes" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const alloc = std.testing.allocator;
+
+    const src_path = try writeTempFile(&tmp, alloc, "hello.say", "say \"hi\"\n");
+    defer alloc.free(src_path);
+    {
+        var cap = try runCapture(&.{ "say", "run", "--json", src_path }, .{ .stdin_bytes = "" });
+        defer cap.deinit();
+        try std.testing.expectEqual(@as(u8, 0), cap.code);
+        try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "\"status\": \"ok\"") != null);
+        try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "\"output\": \"hi\\n\"") != null);
+        try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "\"steps\": 2") != null);
+    }
+    const trap_path = try writeTempFile(&tmp, alloc, "trap.say", "say 5 / 0\n");
+    defer alloc.free(trap_path);
+    {
+        var cap = try runCapture(&.{ "say", "run", "--json", trap_path }, .{ .stdin_bytes = "" });
+        defer cap.deinit();
+        try std.testing.expectEqual(@as(u8, 3), cap.code);
+        try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "\"status\": \"runtime_error\"") != null);
+        try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "DivisionByZero") != null);
+    }
+    const doc_path = try writeTempFile(&tmp, alloc, "bad.ir.json", "{}");
+    defer alloc.free(doc_path);
+    {
+        var cap = try runCapture(&.{ "say", "validate", "--json", doc_path }, .{});
+        defer cap.deinit();
+        try std.testing.expectEqual(@as(u8, 1), cap.code);
+        try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "\"status\": \"diagnostics\"") != null);
+        try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "SAY-VAL-") != null);
+        try std.testing.expectEqual(@as(usize, 0), cap.err.writer.buffered().len);
+    }
 }

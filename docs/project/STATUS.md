@@ -13,11 +13,12 @@ predictable execution semantics, and no AI dependency at runtime.
 
 - **Milestone ID:** M7
 - **Name:** Agent Tooling and Sandboxed Execution
-- **Status:** In Progress — CLI merged (PR #32) and host operations +
-  `say explain` merged (PR #33). M6 completed: TFOLD-01 (PR #30) and
-  DCE-01 (PR #31) shipped; BRANCH-01 deferred by measurement (this
-  branch's assessment). M5 completed (PR #25/#26/#27); M4–M1 completed
-  (PR #21/#14/#10/#7 and earlier)
+- **Status:** In Progress — CLI merged (PR #32), host operations +
+  `say explain` merged (PR #33), BRANCH-01 deferred and M6 closed
+  (PR #34); M7 hardening slice (streaming native runs, JSON agent
+  outputs) implemented on `feat/m7-hardening` (pending review/merge).
+  M5 completed (PR #25/#26/#27); M4–M1 completed (PR #21/#14/#10/#7 and
+  earlier)
 - **Objective:** Developer/agent-facing surfaces: usable CLI, G3 host
   operations with permission levels, explainable reports, and bounded
   sandboxed execution hardening. See
@@ -72,6 +73,7 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 | M6 DCE-01 dead pure-op elimination | loayabdalslam | `feat/m6-dce-01` | Completed — merged in PR #31 (issue #17) |
 | M7 CLI first slice (run/check/build/export/validate) | Hasan Mohamed | `feat/m7-cli` | Completed — merged in PR #32 |
 | M7 host operations (G3 levels) + `say explain` | Hasan Mohamed | `feat/m7-cli` | Completed — merged in PR #33 |
+| M7 hardening (streaming native runs, `--json` outputs) | Hasan Mohamed | `feat/m7-hardening` | In Progress — implemented, pending review/merge (issue #18) |
 | M6 BRANCH-01 literal-branch simplification | Hasan Mohamed | `docs/branch01-assessment` | Deferred by measurement (assessment on this branch; revisit triggers recorded) |
 
 ## Pending Decisions
@@ -96,11 +98,12 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 
 ## Next Step
 
-Review and merge this BRANCH-01 assessment (`docs/branch01-assessment`:
-measurement over the corpus — 1 literal-branch candidate of 9 real
-branches after TFOLD — deferring BRANCH-01 and closing M6). Then
-continue M7 hardening/polish: streaming native runs, CLI polish, and
-the public wire-API proposal decision (issue #18).
+Review and merge the M7 hardening slice (`feat/m7-hardening`:
+streaming native runs inheriting real stdio with process-group
+timeout, `run --json`/`validate --json` host envelopes with exact
+spec kind names, and the cross-device artifact finalization fix).
+Then the public wire-API proposal decision (issue #18) before any
+public agent surface. BRANCH-01 stays deferred per measurement.
 Continuous fuzzing runs via the project mutation runner
 (`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
 builtin fuzzer fails in its own harness (corrupted coverage file,
@@ -109,6 +112,7 @@ reproduced on a minimal single-file project).
 ## Last Updated
 
 2026-12-16 — DCE-01 merged in PR #31 (by loayabdalslam; TFOLD-01 in
-PR #30) and M7 CLI merged in PR #32, host operations + `say explain`
-merged in PR #33. BRANCH-01 assessed and deferred by measurement on
-`docs/branch01-assessment` (pending review/merge), closing M6.
+PR #30), M7 CLI merged in PR #32, host operations + `say explain`
+merged in PR #33, and BRANCH-01 deferred by measurement with M6
+closed in PR #34. M7 hardening slice implemented on
+`feat/m7-hardening` (pending review/merge; issue #18).
