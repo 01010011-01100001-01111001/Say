@@ -109,8 +109,10 @@ M8 slices so far: benchmark harness (PR #37), diagnostics catalogue
 
 ## Next Step
 
-Expand the mutation fuzz seeds (source + Agent IR corpora, longer
-bounded runs; issue #19/#20). The version bump (PR #40), CI
+Review the fuzz-seed expansion (`feat/fuzz-seeds`: 12 source seeds
+and 6 exporter-produced document seeds, CI at 100,000 bounded
+iterations; issue #19/#20). Then conformance gating and beta
+criteria. The version bump (PR #40), CI
 parallelization (PR #39), diagnostics catalogue (PR #38), and
 benchmark harness (PR #37) are merged; merged feature branches
 were cleaned up on the remote (only `main` remains). The wire-API
@@ -134,5 +136,6 @@ the diagnostics catalogue merged in PR #38, and CI parallelization
 merged in PR #39, and the compiler version bump to `0.1.0` merged
 in PR #40 (`say --version` → `say 0.1.0`). Merged remote feature
 branches cleaned up (only `main` remains on the org remote).
-STATUS/ROADMAP/README synchronized with merges through PR #41
-(this change).
+STATUS/ROADMAP/README synchronized with merges through PR #41.
+Fuzz-seed expansion implemented on `feat/fuzz-seeds` (pending
+review/merge; issue #19/#20).

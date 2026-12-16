@@ -50,7 +50,7 @@ jobs:
         uses: ./.github/actions/setup-zig
 
       - name: Run mutation fuzz (bounded)
-        run: zig build fuzz -Doptimize=ReleaseSafe -- 20000
+        run: zig build fuzz -Doptimize=ReleaseSafe -- 100000
 
   differential-debug:
     name: Differential corpus (Debug)
