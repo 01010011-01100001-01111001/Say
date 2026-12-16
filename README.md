@@ -1,13 +1,14 @@
 # SAY
 
 A simple, agent-native programming language implemented in Zig (pinned
-0.17.1). SAY programs can be written as human source with simple
-English-like syntax and executed by the reference interpreter, or
-exchanged as machine-readable Agent IR documents that converge on the
-same Typed HIR. A compiled native backend (generated Zig, gate G4
-decided) is the next milestone; there is no user CLI yet — the `say`
-binary currently only reports its version, and all functionality is
-exposed as the `say` Zig library.
+0.17.1; compiler version 0.1.0). SAY programs can be written as human
+source with simple English-like syntax, exchanged as machine-readable
+Agent IR documents (format 0.1, experimental), and executed either by
+the reference interpreter or as compiled native executables
+(generated Zig, sandboxed build). Both paths converge on the same
+Typed HIR and are differentially tested. The public surfaces are the
+`say` CLI and the `say` Zig library, including the G3 host operations
+used by agent harnesses.
 
 ## Status
 
@@ -18,11 +19,11 @@ exposed as the `say` Zig library.
 | M2 — Semantic checker, Typed HIR, reference interpreter, resource accounting | ✅ complete |
 | M3 — Agent IR (schema, strict JSON parser, validator, canonical exporter) | ✅ complete |
 | M4 — ICIR lowering + structural verifier | ✅ complete |
-| Gates G1–G3 (Agent IR), G4 (native backend strategy) | ✅ closed |
-| M5 — Native backend (generated Zig) | ⬜ next (issue #16) |
-| M6 — Verified optimization (gate G5) | ⬜ issue #17 |
-| M7 — Agent tooling, CLI, sandbox | ⬜ issue #18 |
-| M8 — Testing, benchmarking, beta | ⬜ issue #19 |
+| Gates G1–G3 (Agent IR), G4 (native backend strategy), G5 (cost model) | ✅ closed |
+| M5 — Native backend (generated Zig) | ✅ complete (issue #16 closed) |
+| M6 — Verified optimization (TFOLD-01, DCE-01; BRANCH-01 deferred by measurement) | ✅ complete (issue #17 closed) |
+| M7 — Agent tooling, CLI, sandbox | 🔄 in progress (issue #18) |
+| M8 — Testing, benchmarking, beta | 🔄 in progress (issue #19) |
 
 The Agent IR format is frozen at version `0.1` for implementation but
 remains **experimental** (no compatibility promise) until the `1.0`
@@ -34,7 +35,7 @@ criteria are met at M7; see `docs/agent-ir/gates-decision-record.md`.
 SAY source ──lex──► tokens ──parse──► AST ──check──► Typed HIR ──interpret──► result
 Agent IR document ──strict JSON + schema──► validate/import ────────┘    (bounded, §8 accounting)
 Typed HIR ──export──► canonical Agent IR document
-Typed HIR ──lower──► ICIR (basic blocks) ──verify──► (M5 native backend, next)
+Typed HIR ──lower──► ICIR (basic blocks) ──verify──► optimize ──► native executable (generated Zig)
 ```
 
 Modules (`src/`): `source.zig` (lexer, spans, `SAY-LEX-*` diagnostics),
@@ -44,7 +45,9 @@ Modules (`src/`): `source.zig` (lexer, spans, `SAY-LEX-*` diagnostics),
 accounting), `agent_ir.zig` (strict JSON parsing, closed-schema
 decoding, semantic validator/import, canonical exporter, `SAY-VAL-*`),
 `icir.zig` (HIR→ICIR lowering and the §6 structural verifier,
-`SAY-ICE-*`).
+`SAY-ICE-*`), `native.zig` (Zig emitter + sandboxed build/run),
+`optimize.zig` (TFOLD-01/DCE-01 + reports), `host.zig` (G3 host
+operations with permission levels), `cli.zig` (the `say` executable).
 
 ## Library usage
 
@@ -102,7 +105,7 @@ optimizer (TFOLD-01 + DCE-01) on the native build path.
 ## Development
 
 ```sh
-zig build            # build the say executable (currently prints its version)
+zig build            # build the say executable
 zig build test       # unit + integration tests (incl. normative fixture suites)
 zig build fuzz -- 20000   # mutation fuzz runner (seeded; CI runs this bounded)
 zig build native-diff     # interpreter-vs-native differential corpus (Debug)
@@ -124,6 +127,10 @@ truth for project state is `docs/project/STATUS.md` and
   [machine-readable schema](docs/agent-ir/schema-v0.1.schema.json) ·
   [G1–G3 gate decisions](docs/agent-ir/gates-decision-record.md)
 - [G4 backend decision](docs/architecture/g4-backend-decision.md)
+- [G5 cost model](docs/architecture/g5-cost-model.md) ·
+  [benchmarking](docs/benchmarking.md) ·
+  [diagnostics catalogue](docs/diagnostics-catalogue.md)
+- [Wire API decision (M7)](docs/agent-ir/wire-api-decision.md)
 - [Execution flows](docs/architecture/execution-flows.md)
 - [Implementation roadmap](docs/architecture/implementation-roadmap.md)
 - [Architecture decision records](docs/architecture/decisions/)

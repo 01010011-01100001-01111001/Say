@@ -11,15 +11,16 @@ predictable execution semantics, and no AI dependency at runtime.
 
 ## Current Milestone
 
-- **Milestone ID:** M7
-- **Name:** Agent Tooling and Sandboxed Execution
-- **Status:** In Progress — CLI merged (PR #32), host operations +
-  `say explain` merged (PR #33), BRANCH-01 deferred and M6 closed
-  (PR #34), M7 hardening merged (PR #35); wire-API decision drafted
-  on `docs/wire-api` (pending review/merge). M5 completed
-  (PR #25/#26/#27); M4–M1 completed (PR #21/#14/#10/#7 and earlier)
-  M5 completed (PR #25/#26/#27); M4–M1 completed (PR #21/#14/#10/#7 and
-  earlier)
+- **Milestone IDs:** M7 (primary) and M8 (started)
+- **Name:** Agent Tooling and Sandboxed Execution (M7); Testing,
+  Benchmarking and Beta Preparation (M8)
+- **Status:** In Progress — M7: CLI (PR #32), host operations +
+  `say explain` (PR #33), hardening (PR #35), wire-API decision
+  (PR #36); wire implementation W1–W3 pending (issue #18). M8
+  slices merged: benchmark harness (PR #37), diagnostics catalogue
+  (PR #38), CI parallelization (PR #39), compiler version `0.1.0`
+  (PR #40). M6 completed (PR #34); M5 completed (PR #25/#26/#27);
+  M4–M1 completed (PR #21/#14/#10/#7 and earlier).
 - **Objective:** Developer/agent-facing surfaces: usable CLI, G3 host
   operations with permission levels, explainable reports, and bounded
   sandboxed execution hardening. See
@@ -41,15 +42,19 @@ predictable execution semantics, and no AI dependency at runtime.
   interpreter decision, logical resource accounting, diagnostic taxonomy,
   and ADR dispositions.
 
-On `main`, the implemented compiler surface is the bootstrap executable
-plus: the complete M1 frontend (PR #6/#7), the complete M2 engine —
-checker/Typed HIR, interpreter, resource accounting (PR #8/#9/#10) —
-the complete M3 Agent IR (PR #11–#14), M4 ICIR lowering + structural
-verifier (PR #21), and the complete M5 native backend — charge
-instructions, Zig emitter/runtime, sandboxed invocation, differential
-harness (PR #25/#26/#27), and the M6 optimizer skeleton + TFOLD-01
-(PR #30). Gates G1–G5 are closed (PR #11, PR #22, PR #29).
-M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
+On `main`, the implemented compiler surface is the complete M1
+frontend (PR #6/#7), the complete M2 engine — checker/Typed HIR,
+interpreter, resource accounting (PR #8/#9/#10) — the complete M3
+Agent IR (PR #11–#14), M4 ICIR lowering + structural verifier
+(PR #21), the complete M5 native backend — charge instructions, Zig
+emitter/runtime, sandboxed invocation, differential harness
+(PR #25/#26/#27) — and the complete M6 optimizer (skeleton +
+TFOLD-01 PR #30, DCE-01 PR #31; BRANCH-01 deferred by measurement,
+PR #34). Gates G1–G5 are closed (PR #11, PR #22, PR #29). M7 so far:
+CLI (PR #32), G3 host operations + `say explain` (PR #33), streaming
+native runs + `--json` outputs (PR #35), wire-API decision (PR #36).
+M8 slices so far: benchmark harness (PR #37), diagnostics catalogue
+(PR #38), parallel CI (PR #39), compiler version `0.1.0` (PR #40).
 
 ## Active Work
 
@@ -75,8 +80,12 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 | M7 CLI first slice (run/check/build/export/validate) | Hasan Mohamed | `feat/m7-cli` | Completed — merged in PR #32 |
 | M7 host operations (G3 levels) + `say explain` | Hasan Mohamed | `feat/m7-cli` | Completed — merged in PR #33 |
 | M7 hardening (streaming native runs, `--json` outputs) | Hasan Mohamed | `feat/m7-hardening` | Completed — merged in PR #35 |
-| M7 wire-API decision (JSON Lines over stdio) | Hasan Mohamed | `docs/wire-api` | In Progress — decision drafted, pending review/merge (issue #18) |
-| M6 BRANCH-01 literal-branch simplification | Hasan Mohamed | `docs/branch01-assessment` | Deferred by measurement (assessment on this branch; revisit triggers recorded) |
+| M7 wire-API decision (JSON Lines over stdio) | Hasan Mohamed | `docs/wire-api` | Completed — merged in PR #36 (implementation W1–W3 pending, issue #18) |
+| M6 BRANCH-01 literal-branch simplification | Hasan Mohamed | `docs/branch01-assessment` | Deferred by measurement — merged in PR #34 (revisit triggers recorded) |
+| M8 benchmark harness (G5 W1–W5 vs B1/B2/B3) | Hasan Mohamed | `feat/bench-harness` | Completed — merged in PR #37 (issue #19) |
+| M8 diagnostics catalogue + coverage tests | Hasan Mohamed | `feat/diagnostics-catalogue` | Completed — merged in PR #38 (issue #19) |
+| M8 CI parallelization (4 jobs + setup-zig action) | Hasan Mohamed | `feat/ci-parallel` | Completed — merged in PR #39 (issue #19) |
+| Compiler version `0.1.0` | Hasan Mohamed | `chore/version-0.1.0` | Completed — merged in PR #40 (issue #19) |
 
 ## Pending Decisions
 
@@ -89,7 +98,7 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 | G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Drafted in `g5-cost-model.md`; closes on merge |
 | Numeric resource-limit profile defaults (accounting model is settled) | Type-system §§8, 10; Agent IR §10 | Confirmed at M2 — `eval.default_limits` (steps 1,000,000; call_depth 1024; input/output 1 MiB; text 16 MiB) |
 | ICIR operation set and effect-summary placement | ADR-0004 | Resolved at M4 (mutable-slot ICIR; ICIR-level effect fixpoint) |
-| Diagnostic per-code catalogue details (taxonomy is settled) | Overview §9 | Consolidated in `docs/diagnostics-catalogue.md` on `feat/diagnostics-catalogue` (pending review/merge); every code now has a named emission test |
+| Diagnostic per-code catalogue details (taxonomy is settled) | Overview §9 | Consolidated in `docs/diagnostics-catalogue.md` — merged in PR #38; every code has a named emission test |
 | Native allocation strategy | ADR-0006; type-system §6.3 | Resolved at G4 (per-process arena, freed on every exit path) |
 
 ## Blockers
@@ -125,3 +134,5 @@ the diagnostics catalogue merged in PR #38, and CI parallelization
 merged in PR #39, and the compiler version bump to `0.1.0` merged
 in PR #40 (`say --version` → `say 0.1.0`). Merged remote feature
 branches cleaned up (only `main` remains on the org remote).
+STATUS/ROADMAP/README synchronized with merges through PR #41
+(this change).
