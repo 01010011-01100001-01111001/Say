@@ -2366,7 +2366,7 @@ const Exporter = struct {
     }
 };
 
-fn writeJsonString(out: *std.ArrayList(u8), arena: Allocator, text: []const u8) Allocator.Error!void {
+pub fn writeJsonString(out: *std.ArrayList(u8), arena: Allocator, text: []const u8) Allocator.Error!void {
     try out.append(arena, '"');
     const hex = "0123456789abcdef";
     for (text) |byte| {

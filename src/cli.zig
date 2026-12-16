@@ -28,6 +28,7 @@ const agent_ir = @import("agent_ir.zig");
 const icir = @import("icir.zig");
 const optimize_mod = @import("optimize.zig");
 const native = @import("native.zig");
+const host = @import("host.zig");
 
 const cli_version = @import("root.zig").version;
 
@@ -38,6 +39,7 @@ pub const usage_text =
     \\  say build <file> [-o <output>] [--optimized] [--mode <mode>]
     \\  say export <file> [-o <output>]
     \\  say validate <file>
+    \\  say explain <file> [--json]
     \\  say --help
     \\  say --version
     \\
@@ -145,6 +147,7 @@ const ParsedArgs = struct {
     mode: native.OptimizeMode = .debug,
     optimized: bool = false,
     native_run: bool = false,
+    json: bool = false,
 };
 
 fn parseCommandArgs(args: []const []const u8, err_w: *std.Io.Writer, allow_native: bool) !?ParsedArgs {
@@ -171,6 +174,8 @@ fn parseCommandArgs(args: []const []const u8, err_w: *std.Io.Writer, allow_nativ
             };
         } else if (std.mem.eql(u8, arg, "--optimized")) {
             parsed.optimized = true;
+        } else if (std.mem.eql(u8, arg, "--json")) {
+            parsed.json = true;
         } else if (std.mem.eql(u8, arg, "--native")) {
             if (!allow_native) {
                 try err_w.print("error: --native is only valid for `say run`\n", .{});
@@ -421,6 +426,37 @@ fn cmdExport(alloc: Allocator, io: std.Io, path: []const u8, parsed_args: Parsed
     return 0;
 }
 
+fn cmdExplain(alloc: Allocator, io: std.Io, path: []const u8, parsed_args: ParsedArgs, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
+    const src_text = readSourceFile(alloc, io, path) catch {
+        try err_w.print("{s}: error: could not read file\n", .{path});
+        return 2;
+    };
+    defer alloc.free(src_text);
+    var loaded = (try loadAndCheck(alloc, io, path, src_text, err_w)) orelse return 1;
+    defer loaded.deinit(alloc);
+    var lowered = (try lowerAndVerify(alloc, io, &loaded, path, err_w)) orelse return 2;
+    defer lowered.deinit();
+
+    var explained = try host.explain(alloc, io, &lowered, .{});
+    defer explained.deinit();
+    const report = &explained.result.report;
+    if (parsed_args.json) {
+        const json = try report.toJson(alloc);
+        defer alloc.free(json);
+        try out_w.writeAll(json);
+        return 0;
+    }
+    for (report.records) |record| {
+        try out_w.print("{s}: {s} folds={d} removed={d} verification={s}\n", .{
+            record.rule, @tagName(record.status), record.folds, record.removed_instructions, record.verification,
+        });
+        try out_w.print("  preconditions: {s}\n", .{record.preconditions});
+    }
+    try out_w.print("instructions: {d} -> {d}\n", .{ report.instructions_before, report.instructions_after });
+    try out_w.print("pass_time_ns: {d}\n", .{report.pass_time_ns});
+    return 0;
+}
+
 fn cmdValidate(alloc: Allocator, io: std.Io, path: []const u8, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
     const bytes = readSourceFile(alloc, io, path) catch {
         try err_w.print("{s}: error: could not read file\n", .{path});
@@ -463,13 +499,17 @@ pub fn runCli(allocator: Allocator, io: std.Io, args: []const []const u8, ctx: C
 
     const known = std.mem.eql(u8, command, "run") or std.mem.eql(u8, command, "check") or
         std.mem.eql(u8, command, "build") or std.mem.eql(u8, command, "export") or
-        std.mem.eql(u8, command, "validate");
+        std.mem.eql(u8, command, "validate") or std.mem.eql(u8, command, "explain");
     if (!known) {
         try err_w.print("error: unknown command: {s}\n", .{command});
         return usageError(err_w);
     }
 
     const parsed_args = (try parseCommandArgs(args[2..], err_w, std.mem.eql(u8, command, "run"))) orelse return 2;
+    if (parsed_args.json and !std.mem.eql(u8, command, "explain")) {
+        try err_w.print("error: --json is only valid for `say explain`\n", .{});
+        return 2;
+    }
     const path = parsed_args.positional orelse {
         try err_w.print("error: missing file argument for `{s}`\n", .{command});
         return usageError(err_w);
@@ -505,6 +545,13 @@ pub fn runCli(allocator: Allocator, io: std.Io, args: []const []const u8, ctx: C
     }
     if (std.mem.eql(u8, command, "build")) {
         return cmdBuild(allocator, io, path, ctx, parsed_args, err_w, out_w);
+    }
+    if (std.mem.eql(u8, command, "explain")) {
+        if (parsed_args.optimized or parsed_args.output != null) {
+            try err_w.print("error: --optimized/-o are not valid for `say explain`\n", .{});
+            return 2;
+        }
+        return cmdExplain(allocator, io, path, parsed_args, err_w, out_w);
     }
     // export
     if (parsed_args.optimized) {
@@ -682,4 +729,25 @@ test "cli build produces a runnable artifact" {
     defer alloc.free(ran.stderr);
     try std.testing.expectEqual(@as(?u8, 0), ran.exit_code);
     try std.testing.expectEqualStrings("built hi\n", ran.stdout);
+}
+
+test "cli explain prints text and JSON optimization reports" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const alloc = std.testing.allocator;
+    const src_path = try writeTempFile(&tmp, alloc, "arith.say", "say 40 + 2\n");
+    defer alloc.free(src_path);
+
+    var cap = try runCapture(&.{ "say", "explain", src_path }, .{});
+    defer cap.deinit();
+    try std.testing.expectEqual(@as(u8, 0), cap.code);
+    try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "TFOLD-01: applied") != null);
+    try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "DCE-01:") != null);
+    try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "verification=ok") != null);
+
+    var cap_json = try runCapture(&.{ "say", "explain", "--json", src_path }, .{});
+    defer cap_json.deinit();
+    try std.testing.expectEqual(@as(u8, 0), cap_json.code);
+    try std.testing.expect(std.mem.indexOf(u8, cap_json.out.writer.buffered(), "\"rule\": \"TFOLD-01\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, cap_json.out.writer.buffered(), "\"status\": \"applied\"") != null);
 }

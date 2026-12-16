@@ -102,10 +102,20 @@ pub const RunOptions = struct {
     limits: Limits = default_limits,
 };
 
+/// Logical resource usage counters at termination (type-system §8).
+pub const Usage = struct {
+    steps: u64 = 0,
+    input_bytes: u128 = 0,
+    text_bytes: u128 = 0,
+    output_bytes: u128 = 0,
+    max_call_depth: u32 = 0,
+};
+
 pub const RunResult = struct {
     arena: std.heap.ArenaAllocator,
     stdout: []u8,
     outcome: Outcome,
+    usage: Usage = .{},
 
     pub fn deinit(self: *RunResult) void {
         self.arena.deinit();
@@ -132,6 +142,7 @@ const Interpreter = struct {
     stdin_pos: usize = 0,
     limits: Limits,
     depth: u32 = 0,
+    max_depth_seen: u32 = 0,
     steps: u64 = 0,
     input_used: u128 = 0,
     text_used: u128 = 0,
@@ -259,6 +270,7 @@ const Interpreter = struct {
         }
         const func = self.program.functions[function_index];
         self.depth += 1;
+        if (self.depth > self.max_depth_seen) self.max_depth_seen = self.depth;
         defer self.depth -= 1;
 
         const frame = try self.arena.create(Frame);
@@ -579,7 +591,18 @@ pub fn run(allocator: Allocator, program: *const check.HirProgram, options: RunO
     };
 
     const stdout = try interp.stdout.toOwnedSlice(arena_alloc);
-    return .{ .arena = arena, .stdout = stdout, .outcome = outcome };
+    return .{
+        .arena = arena,
+        .stdout = stdout,
+        .outcome = outcome,
+        .usage = .{
+            .steps = interp.steps,
+            .input_bytes = interp.input_used,
+            .text_bytes = interp.text_used,
+            .output_bytes = interp.output_used,
+            .max_call_depth = interp.max_depth_seen,
+        },
+    };
 }
 
 // ---------------------------------------------------------------------------
