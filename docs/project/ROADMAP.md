@@ -128,10 +128,10 @@ current snapshot.
 - **Acceptance criteria:** CLI golden tests pass; agents can validate, run
   bounded programs, and receive machine-readable diagnostics/reports;
   untrusted documents cannot escape declared limits or I/O mediation.
-- **Current status:** **In Progress** — CLI first slice implemented on
-  `feat/m7-cli` (run/check/build/export/validate with exit codes;
-  pending review/merge; issue #18). Host bindings/permissions
-  hardening follows.
+- **Current status:** **In Progress** — CLI first slice merged
+  (PR #32); host operations + `say explain` implemented on
+  `feat/m7-cli` (pending review/merge; issue #18). Permissions
+  hardening and polish follow.
 
 ## M8 — Testing, Benchmarking and Beta Preparation
 
