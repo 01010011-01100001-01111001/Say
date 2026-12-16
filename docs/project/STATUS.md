@@ -15,8 +15,9 @@ predictable execution semantics, and no AI dependency at runtime.
 - **Name:** Agent Tooling and Sandboxed Execution
 - **Status:** In Progress — CLI merged (PR #32), host operations +
   `say explain` merged (PR #33), BRANCH-01 deferred and M6 closed
-  (PR #34); M7 hardening slice (streaming native runs, JSON agent
-  outputs) implemented on `feat/m7-hardening` (pending review/merge).
+  (PR #34), M7 hardening merged (PR #35); wire-API decision drafted
+  on `docs/wire-api` (pending review/merge). M5 completed
+  (PR #25/#26/#27); M4–M1 completed (PR #21/#14/#10/#7 and earlier)
   M5 completed (PR #25/#26/#27); M4–M1 completed (PR #21/#14/#10/#7 and
   earlier)
 - **Objective:** Developer/agent-facing surfaces: usable CLI, G3 host
@@ -73,7 +74,8 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 | M6 DCE-01 dead pure-op elimination | loayabdalslam | `feat/m6-dce-01` | Completed — merged in PR #31 (issue #17) |
 | M7 CLI first slice (run/check/build/export/validate) | Hasan Mohamed | `feat/m7-cli` | Completed — merged in PR #32 |
 | M7 host operations (G3 levels) + `say explain` | Hasan Mohamed | `feat/m7-cli` | Completed — merged in PR #33 |
-| M7 hardening (streaming native runs, `--json` outputs) | Hasan Mohamed | `feat/m7-hardening` | In Progress — implemented, pending review/merge (issue #18) |
+| M7 hardening (streaming native runs, `--json` outputs) | Hasan Mohamed | `feat/m7-hardening` | Completed — merged in PR #35 |
+| M7 wire-API decision (JSON Lines over stdio) | Hasan Mohamed | `docs/wire-api` | In Progress — decision drafted, pending review/merge (issue #18) |
 | M6 BRANCH-01 literal-branch simplification | Hasan Mohamed | `docs/branch01-assessment` | Deferred by measurement (assessment on this branch; revisit triggers recorded) |
 
 ## Pending Decisions
@@ -98,12 +100,12 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 
 ## Next Step
 
-Review and merge the M7 hardening slice (`feat/m7-hardening`:
-streaming native runs inheriting real stdio with process-group
-timeout, `run --json`/`validate --json` host envelopes with exact
-spec kind names, and the cross-device artifact finalization fix).
-Then the public wire-API proposal decision (issue #18) before any
-public agent surface. BRANCH-01 stays deferred per measurement.
+Review and merge the wire-API decision (`docs/wire-api`:
+JSON-Lines over stdio via `say serve`, operations mapped to G3
+levels with `compile` deferred, byte/limit bounds, `SAY-WIRE-*`
+error catalogue, local-subprocess trust model). Then implement it
+in slices W1–W3 (serve loop, operations, transcript tests;
+issue #18). BRANCH-01 stays deferred per measurement.
 Continuous fuzzing runs via the project mutation runner
 (`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
 builtin fuzzer fails in its own harness (corrupted coverage file,
