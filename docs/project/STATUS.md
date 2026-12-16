@@ -116,5 +116,5 @@ reproduced on a minimal single-file project).
 2026-12-16 — DCE-01 merged in PR #31 (by loayabdalslam; TFOLD-01 in
 PR #30), M7 CLI merged in PR #32, host operations + `say explain`
 merged in PR #33, and BRANCH-01 deferred by measurement with M6
-closed in PR #34. M7 hardening slice implemented on
-`feat/m7-hardening` (pending review/merge; issue #18).
+closed in PR #34. M7 hardening merged in PR #35; wire-API decision
+drafted on `docs/wire-api` (pending review/merge; issue #18).
