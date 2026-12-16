@@ -122,7 +122,7 @@ pub const RunEnvelope = struct {
                 try out.append(a, ']');
             },
             .runtime_error => {
-                try out.print(a, ",\n  \"error\": {{\"kind\": \"{s}\"", .{@tagName(self.error_kind.?)});
+                try out.print(a, ",\n  \"error\": {{\"kind\": \"{s}\"", .{self.error_kind.?.asStr()});
                 if (self.error_span.line > 0) {
                     try out.print(a, ", \"span\": {{\"line\": {d}, \"column\": {d}, \"end_line\": {d}, \"end_column\": {d}, \"byte_offset\": {d}, \"byte_end\": {d}}}", .{ self.error_span.line, self.error_span.column, self.error_span.end_line, self.error_span.end_column, self.error_span.start, self.error_span.end });
                 }

@@ -721,6 +721,119 @@ pub const ProcessCaptureOptions = struct {
     max_capture_bytes: usize = 1024 * 1024,
 };
 
+pub const StreamingOptions = struct {
+    cwd_path: []const u8 = ".",
+    env_map: ?*const std.process.Environ.Map = null,
+    stdin_file: ?std.Io.File = null,
+    stdout_file: ?std.Io.File = null,
+    stderr_file: ?std.Io.File = null,
+    /// Wall-clock deadline in milliseconds; 0 disables. On expiry the
+    /// child's whole process group is killed (POSIX) and `timed_out`
+    /// is reported. Enforcement polls the child at 10 ms intervals
+    /// while it runs with inherited stdio.
+    timeout_ms: i64 = 120_000,
+};
+
+pub const StreamingResult = struct {
+    timed_out: bool = false,
+    exit_code: ?u8 = null,
+    signaled: bool = false,
+};
+
+const StreamingWaitCtx = struct {
+    child: *std.process.Child,
+    io: std.Io,
+    term: ?std.process.Child.Term = null,
+    err: ?std.process.Child.WaitError = null,
+    done: std.atomic.Value(bool) = .init(false),
+
+    fn worker(ctx: *StreamingWaitCtx) std.Io.Cancelable!void {
+        ctx.term = ctx.child.wait(ctx.io) catch |err| {
+            ctx.err = err;
+            ctx.done.store(true, .release);
+            return;
+        };
+        ctx.done.store(true, .release);
+    }
+};
+
+/// Runs an argv-only child process with inherited (or explicitly
+/// redirected) stdio — no capturing or truncation, so output streams
+/// in real time and arbitrarily large outputs pass through. Used by
+/// `say run --native`; generated programs still enforce their logical
+/// limits internally, so the deadline here is a host backstop.
+pub fn runProcessStreaming(io: std.Io, argv: []const []const u8, options: StreamingOptions) !StreamingResult {
+    const spawn_pgid: ?std.posix.pid_t = switch (builtin.os.tag) {
+        .windows, .wasi => null,
+        else => 0,
+    };
+    var child = try std.process.spawn(io, .{
+        .argv = argv,
+        .cwd = .{ .path = options.cwd_path },
+        .environ_map = options.env_map,
+        .stdin = if (options.stdin_file) |f| .{ .file = f } else .inherit,
+        .stdout = if (options.stdout_file) |f| .{ .file = f } else .inherit,
+        .stderr = if (options.stderr_file) |f| .{ .file = f } else .inherit,
+        .pgid = spawn_pgid,
+    });
+    defer child.kill(io);
+
+    var result: StreamingResult = .{};
+    if (options.timeout_ms <= 0) {
+        const term = try child.wait(io);
+        result.exit_code = switch (term) {
+            .exited => |code| code,
+            else => null,
+        };
+        result.signaled = term != .exited;
+        return result;
+    }
+
+    var wait_ctx = StreamingWaitCtx{ .child = &child, .io = io };
+    var group: std.Io.Group = .init;
+    defer group.cancel(io);
+    group.concurrent(io, StreamingWaitCtx.worker, .{&wait_ctx}) catch |err| switch (err) {
+        error.ConcurrencyUnavailable => {
+            // Single-threaded runtime: no worker available — fall back
+            // to a plain blocking wait (deadline unsupported there).
+            const term = try child.wait(io);
+            result.exit_code = switch (term) {
+                .exited => |code| code,
+                else => null,
+            };
+            result.signaled = term != .exited;
+            return result;
+        },
+        else => |e| return e,
+    };
+
+    const deadline_ts = std.Io.Clock.Timestamp.fromNow(io, .{
+        .raw = std.Io.Duration.fromMilliseconds(options.timeout_ms),
+        .clock = .awake,
+    });
+    while (!wait_ctx.done.load(.acquire)) {
+        if (std.Io.Clock.Timestamp.now(io, .awake).raw.nanoseconds >= deadline_ts.raw.nanoseconds) {
+            result.timed_out = true;
+            killProcessGroup(&child);
+            break;
+        }
+        std.Io.Clock.Duration.sleep(.{
+            .raw = std.Io.Duration.fromMilliseconds(10),
+            .clock = .awake,
+        }, io) catch {};
+    }
+    try group.await(io);
+    if (wait_ctx.err) |err| return err;
+    if (wait_ctx.term) |term| {
+        result.exit_code = switch (term) {
+            .exited => |code| code,
+            else => null,
+        };
+        result.signaled = term != .exited;
+    }
+    return result;
+}
+
 /// Runs an argv-only child process with captured, capped stdout/stderr
 /// and a wall-clock deadline (process-group kill on POSIX). Shared by
 /// the sandboxed compiler invocation and the differential harness.
