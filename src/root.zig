@@ -46,6 +46,10 @@ pub const cli = @import("cli.zig");
 /// permission levels (Milestone 7).
 pub const host = @import("host.zig");
 
+/// Wire protocol over stdio (JSON Lines, `say serve`) — decision in
+/// `docs/agent-ir/wire-api-decision.md`.
+pub const wire = @import("wire.zig");
+
 /// Compiler version reported by the `say` executable.
 pub const version = "0.1.0";
 

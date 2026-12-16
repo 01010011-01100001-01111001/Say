@@ -217,11 +217,11 @@ pub const ParseOutcome = struct {
 // ---------------------------------------------------------------------------
 // Strict JSON DOM parser (design §2).
 
-const JsonValue = struct {
+pub const JsonValue = struct {
     span: Span,
     kind: Kind,
 
-    const Kind = union(enum) {
+    pub const Kind = union(enum) {
         null_value: struct {},
         boolean: bool,
         number: []const u8,
@@ -230,7 +230,7 @@ const JsonValue = struct {
         object: []Entry,
     };
 
-    const Entry = struct {
+    pub const Entry = struct {
         key: []const u8,
         key_span: Span,
         value: *JsonValue,
@@ -694,7 +694,7 @@ const Decoder = struct {
         return value.kind.string;
     }
 
-    fn isId(value: []const u8) bool {
+    pub fn isId(value: []const u8) bool {
         if (value.len == 0 or value.len > 64) return false;
         if (!std.ascii.isAlphabetic(value[0])) return false;
         for (value[1..]) |byte| {
@@ -1310,6 +1310,62 @@ pub fn parseDocumentWithLimits(allocator: Allocator, input: []const u8, limits: 
     var document = decoded.?;
     document.arena = arena;
     return .{ .document = document, .diagnostics = diagnostics };
+}
+
+pub const JsonParseOutcome = struct {
+    arena: std.heap.ArenaAllocator,
+    value: ?*JsonValue = null,
+    valid: bool = false,
+
+    pub fn deinit(self: *JsonParseOutcome) void {
+        self.arena.deinit();
+    }
+};
+
+/// Strict JSON parsing with the same rules as document parsing
+/// (invalid UTF-8, duplicate keys, lone surrogates, depth limit,
+/// trailing data) for protocol lines such as wire requests. The
+/// size/text limits are raised to the 4 MiB wire line cap; document
+/// count limits do not apply to a bare JSON value.
+pub fn parseJsonStrict(allocator: Allocator, input: []const u8) !JsonParseOutcome {
+    var outcome = JsonParseOutcome{ .arena = std.heap.ArenaAllocator.init(allocator) };
+    errdefer outcome.deinit();
+    const arena_alloc = outcome.arena.allocator();
+
+    if (findInvalidUtf8(input) != null) return outcome;
+
+    var diagnostics: std.ArrayList(ValDiagnostic) = .empty;
+    defer diagnostics.deinit(allocator);
+    var parser = JsonParser{
+        .src = input,
+        .arena = arena_alloc,
+        .gpa = allocator,
+        .limits = .{
+            .max_bytes = 4 * 1024 * 1024,
+            .max_text_literal_bytes = 4 * 1024 * 1024,
+            .max_text_literals_total_bytes = 4 * 1024 * 1024,
+        },
+        .diagnostics = &diagnostics,
+    };
+    outcome.value = parser.parseValue(0) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidDocument => null,
+    };
+    if (outcome.value == null) return outcome;
+    parser.skipWs();
+    if (parser.pos < input.len) {
+        outcome.value = null;
+        return outcome;
+    }
+    outcome.valid = true;
+    return outcome;
+}
+
+/// The §5 identifier rule (1–64 chars; leading letter; then
+/// letters, digits, `_`, or `-`), shared with the wire protocol's
+/// correlation-id validation.
+pub fn isValidId(value: []const u8) bool {
+    return Decoder.isId(value);
 }
 
 fn findInvalidUtf8(src: []const u8) ?usize {

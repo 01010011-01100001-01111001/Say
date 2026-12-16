@@ -8,6 +8,8 @@
 //!   say build <file> [-o <output>] [--optimized] [--mode <mode>]
 //!   say export <file> [-o <output>]
 //!   say validate <file>
+//!   say explain <file> [--json]
+//!   say serve          (wire protocol over stdio; see wire.zig)
 //!   say --help | --version
 //!
 //! Exit codes: 0 success (including `stop`), 1 source/document
@@ -29,6 +31,7 @@ const icir = @import("icir.zig");
 const optimize_mod = @import("optimize.zig");
 const native = @import("native.zig");
 const host = @import("host.zig");
+const wire = @import("wire.zig");
 
 const cli_version = @import("root.zig").version;
 
@@ -40,6 +43,7 @@ pub const usage_text =
     \\  say export <file> [-o <output>]
     \\  say validate <file>
     \\  say explain <file> [--json]
+    \\  say serve
     \\  say --help
     \\  say --version
     \\
@@ -463,6 +467,17 @@ fn cmdExport(alloc: Allocator, io: std.Io, path: []const u8, parsed_args: Parsed
     return 0;
 }
 
+fn cmdServe(alloc: Allocator, io: std.Io, ctx: CliContext, out_w: *std.Io.Writer) !u8 {
+    if (ctx.stdin_bytes) |bytes| {
+        var reader = std.Io.Reader.fixed(bytes);
+        return wire.serve(alloc, &reader, out_w);
+    }
+    const file = ctx.stdin_file orelse std.Io.File.stdin();
+    var buf: [8192]u8 = undefined;
+    var reader = file.reader(io, &buf);
+    return wire.serve(alloc, &reader.interface, out_w);
+}
+
 fn cmdExplain(alloc: Allocator, io: std.Io, path: []const u8, parsed_args: ParsedArgs, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
     const src_text = readSourceFile(alloc, io, path) catch {
         try err_w.print("{s}: error: could not read file\n", .{path});
@@ -557,10 +572,19 @@ pub fn runCli(allocator: Allocator, io: std.Io, args: []const []const u8, ctx: C
 
     const known = std.mem.eql(u8, command, "run") or std.mem.eql(u8, command, "check") or
         std.mem.eql(u8, command, "build") or std.mem.eql(u8, command, "export") or
-        std.mem.eql(u8, command, "validate") or std.mem.eql(u8, command, "explain");
+        std.mem.eql(u8, command, "validate") or std.mem.eql(u8, command, "explain") or
+        std.mem.eql(u8, command, "serve");
     if (!known) {
         try err_w.print("error: unknown command: {s}\n", .{command});
         return usageError(err_w);
+    }
+
+    if (std.mem.eql(u8, command, "serve")) {
+        if (args.len != 2) {
+            try err_w.print("error: `say serve` takes no arguments\n", .{});
+            return 2;
+        }
+        return cmdServe(allocator, io, ctx, out_w);
     }
 
     const parsed_args = (try parseCommandArgs(args[2..], err_w, std.mem.eql(u8, command, "run"))) orelse return 2;
@@ -844,4 +868,19 @@ test "cli run --json and validate --json emit envelopes" {
         try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "SAY-VAL-") != null);
         try std.testing.expectEqual(@as(usize, 0), cap.err.writer.buffered().len);
     }
+}
+
+test "cli serve answers wire requests until EOF" {
+    var cap = try runCapture(&.{ "say", "serve" }, .{
+        .stdin_bytes = "{\"id\":\"r1\",\"version\":\"0.1\",\"op\":\"run\",\"params\":{}}\n",
+    });
+    defer cap.deinit();
+    try std.testing.expectEqual(@as(u8, 0), cap.code);
+    try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "\"id\":\"r1\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "SAY-WIRE-003") != null);
+    try std.testing.expectEqual(@as(usize, 0), cap.err.writer.buffered().len);
+
+    var bad = try runCapture(&.{ "say", "serve", "extra" }, .{ .stdin_bytes = "" });
+    defer bad.deinit();
+    try std.testing.expectEqual(@as(u8, 2), bad.code);
 }

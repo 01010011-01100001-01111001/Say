@@ -86,6 +86,7 @@ M8 slices so far: benchmark harness (PR #37), diagnostics catalogue
 | M8 diagnostics catalogue + coverage tests | Hasan Mohamed | `feat/diagnostics-catalogue` | Completed — merged in PR #38 (issue #19) |
 | M8 CI parallelization (4 jobs + setup-zig action) | Hasan Mohamed | `feat/ci-parallel` | Completed — merged in PR #39 (issue #19) |
 | Compiler version `0.1.0` | Hasan Mohamed | `chore/version-0.1.0` | Completed — merged in PR #40 (issue #19) |
+| M7 wire W1 (serve loop + envelope + skeleton dispatch) | Hasan Mohamed | `feat/m7-wire` | In Progress — implemented, pending review/merge (issue #18) |
 
 ## Pending Decisions
 
@@ -109,17 +110,14 @@ M8 slices so far: benchmark harness (PR #37), diagnostics catalogue
 
 ## Next Step
 
-Review the fuzz-seed expansion (`feat/fuzz-seeds`: 12 source seeds
-and 6 exporter-produced document seeds, CI at 100,000 bounded
-iterations; issue #19/#20). Then conformance gating and beta
-criteria. The version bump (PR #40), CI
-parallelization (PR #39), diagnostics catalogue (PR #38), and
-benchmark harness (PR #37) are merged; merged feature branches
-were cleaned up on the remote (only `main` remains). The wire-API
-implementation
-(W1–W3, issue #18) is expected as small spec-compliant PR(s) from
-latest `main` per the PR #5 closure note. BRANCH-01 stays deferred
-per measurement.
+Review wire slice W1 (`feat/m7-wire`: `say serve` loop, 4 MiB line
+framing with resync, envelope validation, dispatch skeleton;
+issue #18). Then W2 (operations wired to `say.host`) and W3
+(transcript tests), followed by M8 conformance gating and beta
+criteria. The fuzz-seed expansion merged in PR #43; the version
+bump (PR #40), CI parallelization (PR #39), diagnostics catalogue
+(PR #38), and benchmark harness (PR #37) are merged. BRANCH-01
+stays deferred per measurement.
 Continuous fuzzing runs via the project mutation runner
 (`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
 builtin fuzzer fails in its own harness (corrupted coverage file,
@@ -137,5 +135,5 @@ merged in PR #39, and the compiler version bump to `0.1.0` merged
 in PR #40 (`say --version` → `say 0.1.0`). Merged remote feature
 branches cleaned up (only `main` remains on the org remote).
 STATUS/ROADMAP/README synchronized with merges through PR #41.
-Fuzz-seed expansion implemented on `feat/fuzz-seeds` (pending
-review/merge; issue #19/#20).
+Fuzz-seed expansion merged in PR #43. Wire slice W1 implemented on
+`feat/m7-wire` (pending review/merge; issue #18).
