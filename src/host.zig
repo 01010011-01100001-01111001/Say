@@ -1,10 +1,11 @@
 //! Host operations over Agent IR documents and Typed HIR (Milestone 7).
 //!
-//! The G3 logical contract as a library surface (no wire protocol in
-//! M7 yet): `validate` (document → Typed HIR or diagnostics),
-//! `export` (HIR → canonical document), `run` (document + stdin +
-//! limits → §8.3-style envelope), `explain` (ICIR → optimization
-//! report), and `compile` (ICIR → native executable, Level 2).
+//! The G3 logical contract as a library surface (the wire binding is
+//! `wire.zig` / `say serve`): `validate` (document → Typed HIR or
+//! diagnostics), `export` (HIR → canonical document), `run`/`runHir`
+//! (document or HIR + stdin + limits → §8.3-style envelope),
+//! `explain` (ICIR → optimization report), and `compile` (ICIR →
+//! native executable, Level 2).
 //!
 //! Permission levels (G3 decision record): `inspect` (Level 0:
 //! validate/import/export/explain — pure data, no execution),
@@ -148,13 +149,13 @@ fn collectDiagnostics(alloc: Allocator, out: *std.ArrayList(agent_ir.ValDiagnost
     for (items) |diag| try out.append(alloc, diag);
 }
 
-/// Runs a document under the bounded interpreter (Level 1 required).
-/// The document is parsed and validated first; diagnostics never
-/// execute. Stdout from a trapping/limiting run is preserved.
-pub fn runDocument(
+/// Runs already-validated Typed HIR under the bounded interpreter
+/// (Level 1 required). Shared by `runDocument` and the wire
+/// `run_source` operation.
+pub fn runHir(
     allocator: Allocator,
     level: PermissionLevel,
-    doc_bytes: []const u8,
+    hir: *const check.HirProgram,
     stdin: []const u8,
     limits: eval.Limits,
 ) !RunEnvelope {
@@ -166,22 +167,7 @@ pub fn runDocument(
         return .{ .arena = arena, .status = .permission_denied };
     }
 
-    var validated = try validate(a, doc_bytes);
-    defer validated.deinit();
-
-    if (validated.hasErrors()) {
-        var diags: std.ArrayList(agent_ir.ValDiagnostic) = .empty;
-        errdefer diags.deinit(a);
-        try collectDiagnostics(a, &diags, validated.parsed.diagnostics.items);
-        try collectDiagnostics(a, &diags, validated.imported.diagnostics.items);
-        return .{
-            .arena = arena,
-            .status = .diagnostics,
-            .diagnostics = try diags.toOwnedSlice(a),
-        };
-    }
-
-    var result = try eval.run(a, &validated.imported.hir.?, .{ .stdin = stdin, .limits = limits });
+    var result = try eval.run(a, hir, .{ .stdin = stdin, .limits = limits });
     const stdout = try a.dupe(u8, result.stdout);
     const usage = result.usage;
     const outcome = result.outcome;
@@ -211,6 +197,41 @@ pub fn runDocument(
             .usage = usage,
         },
     };
+}
+
+/// Runs a document under the bounded interpreter (Level 1 required).
+/// The document is parsed and validated first; diagnostics never
+/// execute. Stdout from a trapping/limiting run is preserved.
+pub fn runDocument(
+    allocator: Allocator,
+    level: PermissionLevel,
+    doc_bytes: []const u8,
+    stdin: []const u8,
+    limits: eval.Limits,
+) !RunEnvelope {
+    if (!permitted(level, .run_bounded)) {
+        return .{ .arena = std.heap.ArenaAllocator.init(allocator), .status = .permission_denied };
+    }
+
+    var validated = try validate(allocator, doc_bytes);
+    defer validated.deinit();
+
+    if (validated.hasErrors()) {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        errdefer arena.deinit();
+        const a = arena.allocator();
+        var diags: std.ArrayList(agent_ir.ValDiagnostic) = .empty;
+        errdefer diags.deinit(a);
+        try collectDiagnostics(a, &diags, validated.parsed.diagnostics.items);
+        try collectDiagnostics(a, &diags, validated.imported.diagnostics.items);
+        return .{
+            .arena = arena,
+            .status = .diagnostics,
+            .diagnostics = try diags.toOwnedSlice(a),
+        };
+    }
+
+    return runHir(allocator, level, &validated.imported.hir.?, stdin, limits);
 }
 
 pub const ExportOutcome = struct {
