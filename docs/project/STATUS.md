@@ -100,10 +100,10 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 
 ## Next Step
 
-Review and merge the CI parallelization (`feat/ci-parallel`:
-build/test, fuzz, and the differential corpora split into parallel
-jobs behind a shared `setup-zig` composite action; issue #19). The
-diagnostics catalogue and benchmark harness merged in PR #38/#37.
+Review and merge the version bump (`chore/version-0.1.0`: compiler
+version `0.0.0` → `0.1.0` aligned with the `0.1` Agent IR/wire
+format line; issue #19). CI parallelization, the diagnostics
+catalogue, and the benchmark harness merged in PR #39/#38/#37.
 The wire-API implementation
 (W1–W3, issue #18) is expected as small spec-compliant PR(s) from
 latest `main` per the PR #5 closure note. BRANCH-01 stays deferred
@@ -120,5 +120,6 @@ PR #30), M7 CLI merged in PR #32, host operations + `say explain`
 merged in PR #33, and BRANCH-01 deferred by measurement with M6
 closed in PR #34. M7 hardening merged in PR #35 and the wire-API
 decision merged in PR #36, the benchmark harness merged in PR #37,
-and the diagnostics catalogue merged in PR #38. CI parallelization
-implemented on `feat/ci-parallel` (pending review/merge; issue #19).
+the diagnostics catalogue merged in PR #38, and CI parallelization
+merged in PR #39. Compiler version bump to `0.1.0` implemented on
+`chore/version-0.1.0` (pending review/merge; issue #19).

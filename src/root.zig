@@ -47,7 +47,7 @@ pub const cli = @import("cli.zig");
 pub const host = @import("host.zig");
 
 /// Compiler version reported by the `say` executable.
-pub const version = "0.0.0";
+pub const version = "0.1.0";
 
 /// Returns the sum of two integers.
 pub fn add(a: i32, b: i32) i32 {

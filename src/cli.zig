@@ -684,7 +684,7 @@ test "cli help, version, and usage errors" {
         var cap = try runCapture(&.{ "say", "--version" }, .{});
         defer cap.deinit();
         try std.testing.expectEqual(@as(u8, 0), cap.code);
-        try std.testing.expectEqualStrings("say 0.0.0\n", cap.out.writer.buffered());
+        try std.testing.expectEqualStrings("say 0.1.0\n", cap.out.writer.buffered());
     }
     {
         var cap = try runCapture(&.{"say"}, .{});

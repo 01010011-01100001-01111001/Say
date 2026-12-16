@@ -2,7 +2,7 @@ const std = @import("std");
 const say = @import("say");
 
 test "library is importable" {
-    try std.testing.expectEqualStrings("0.0.0", say.version);
+    try std.testing.expectEqualStrings("0.1.0", say.version);
 }
 
 test "public functions are reachable" {

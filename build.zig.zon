@@ -1,6 +1,6 @@
 .{
     .name = .say,
-    .version = "0.0.0",
+    .version = "0.1.0",
     .fingerprint = 0xfcc99c6535beaaa6,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{},
