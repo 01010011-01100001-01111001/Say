@@ -109,9 +109,10 @@ current snapshot.
 - **Expected deliverables:** Optimizer pass + optimization reports.
 - **Acceptance criteria:** Zero semantic differences on differential corpus;
   each accepted transform shows measured benefit within the G5 budget.
-- **Current status:** **In Progress (gate closed)** — G5 closed in
-  PR #29; TFOLD-01 merged in PR #30 and DCE-01 merged in PR #31;
-  BRANCH-01 deferred per G5 measurements (issue #17).
+- **Current status:** **Completed** — G5 closed in PR #29; TFOLD-01
+  merged in PR #30 and DCE-01 merged in PR #31; BRANCH-01 deferred by
+  measurement (`docs/architecture/branch01-assessment.md`, this
+  branch) with recorded revisit triggers (issue #17).
 
 ## M7 — Agent Tooling and Sandboxed Execution
 
@@ -128,10 +129,9 @@ current snapshot.
 - **Acceptance criteria:** CLI golden tests pass; agents can validate, run
   bounded programs, and receive machine-readable diagnostics/reports;
   untrusted documents cannot escape declared limits or I/O mediation.
-- **Current status:** **In Progress** — CLI first slice merged
-  (PR #32); host operations + `say explain` implemented on
-  `feat/m7-cli` (pending review/merge; issue #18). Permissions
-  hardening and polish follow.
+- **Current status:** **In Progress** — CLI merged (PR #32) and host
+  operations + `say explain` merged (PR #33); permissions hardening,
+  CLI polish, and the wire-API proposal follow (issue #18).
 
 ## M8 — Testing, Benchmarking and Beta Preparation
 
