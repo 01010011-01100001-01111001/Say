@@ -10,10 +10,14 @@ on:
 permissions:
   contents: read
 
+# Jobs run in parallel: build/test gating is independent of the fuzz
+# run and of the differential corpora. Wall-clock is bounded by the
+# slowest job (the Debug differential) instead of the sum of all steps.
 jobs:
   build-and-test:
     name: Build and test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -21,12 +25,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Zig 0.17.1
-        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: 0.17.1
-
-      - name: Verify Zig version
-        run: zig version
+        uses: ./.github/actions/setup-zig
 
       - name: Check formatting
         run: zig fmt --check .
@@ -37,11 +36,50 @@ jobs:
       - name: Run tests
         run: zig build test
 
+  fuzz:
+    name: Mutation fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Zig 0.17.1
+        uses: ./.github/actions/setup-zig
+
       - name: Run mutation fuzz (bounded)
         run: zig build fuzz -Doptimize=ReleaseSafe -- 20000
 
+  differential-debug:
+    name: Differential corpus (Debug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Zig 0.17.1
+        uses: ./.github/actions/setup-zig
+
       - name: Differential corpus - interpreter vs native (Debug)
         run: zig build native-diff
+
+  differential-smoke:
+    name: Differential smoke (ReleaseFast + optimized)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Zig 0.17.1
+        uses: ./.github/actions/setup-zig
 
       - name: Differential smoke - interpreter vs native (ReleaseFast)
         run: zig build native-diff -- --optimize release-fast --smoke
