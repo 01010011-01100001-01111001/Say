@@ -86,4 +86,22 @@ pub fn build(b: *std.Build) void {
     const diff_cmd = b.addRunArtifact(diff_exe);
     diff_cmd.addPassthruArgs();
     diff_step.dependOn(&diff_cmd.step);
+
+    // Benchmark harness (G5 protocol, workloads W1-W5):
+    // zig build bench -Doptimize=ReleaseSafe -- [--workload <id>] [--reps <n>] [--native-mode <mode>]
+    const bench_exe = b.addExecutable(.{
+        .name = "say-bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/bench_main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "say", .module = say_mod },
+            },
+        }),
+    });
+    const bench_step = b.step("bench", "Run the G5 benchmark harness");
+    const bench_cmd = b.addRunArtifact(bench_exe);
+    bench_cmd.addPassthruArgs();
+    bench_step.dependOn(&bench_cmd.step);
 }

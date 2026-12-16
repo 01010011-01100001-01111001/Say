@@ -100,12 +100,12 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 
 ## Next Step
 
-Review and merge the wire-API decision (`docs/wire-api`:
-JSON-Lines over stdio via `say serve`, operations mapped to G3
-levels with `compile` deferred, byte/limit bounds, `SAY-WIRE-*`
-error catalogue, local-subprocess trust model). Then implement it
-in slices W1–W3 (serve loop, operations, transcript tests;
-issue #18). BRANCH-01 stays deferred per measurement.
+Review and merge the benchmark harness (`feat/bench-harness`:
+G5 W1–W5 workloads against B1/B2/B3 baselines, measured record in
+`docs/benchmarking.md`; issue #19). The wire-API implementation
+(W1–W3, issue #18) is expected as small spec-compliant PR(s) from
+latest `main` per the PR #5 closure note. BRANCH-01 stays deferred
+per measurement.
 Continuous fuzzing runs via the project mutation runner
 (`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
 builtin fuzzer fails in its own harness (corrupted coverage file,
@@ -116,5 +116,6 @@ reproduced on a minimal single-file project).
 2026-12-16 — DCE-01 merged in PR #31 (by loayabdalslam; TFOLD-01 in
 PR #30), M7 CLI merged in PR #32, host operations + `say explain`
 merged in PR #33, and BRANCH-01 deferred by measurement with M6
-closed in PR #34. M7 hardening merged in PR #35; wire-API decision
-drafted on `docs/wire-api` (pending review/merge; issue #18).
+closed in PR #34. M7 hardening merged in PR #35 and the wire-API
+decision merged in PR #36. Benchmark harness implemented on
+`feat/bench-harness` (pending review/merge; issue #19).
