@@ -161,6 +161,8 @@ in M3):**
 **Closure condition:** recorded here + ADR-0003 amended for the
 schema/host parts due before M3 (wire bindings, Level 2, and the
 report's detailed shape explicitly remain gated to their milestones).
+The wire binding was later decided at M7 in `wire-api-decision.md`
+(JSON Lines over stdio; implementation slices W1–W3, issue #18).
 
 ## M3 exit versioning decision
 

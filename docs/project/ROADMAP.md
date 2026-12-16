@@ -131,8 +131,9 @@ current snapshot.
   untrusted documents cannot escape declared limits or I/O mediation.
 - **Current status:** **In Progress** — CLI merged (PR #32), host
   operations + `say explain` merged (PR #33), hardening merged
-  (PR #35), wire-API decision merged (PR #36); W1–W3 implementation
-  follows (issue #18).
+  (PR #35), wire-API decision merged (PR #36); W1 (serve loop +
+  envelope + skeleton dispatch) implemented on `feat/m7-wire`
+  (pending review/merge); W2–W3 follow (issue #18).
 
 ## M8 — Testing, Benchmarking and Beta Preparation
 

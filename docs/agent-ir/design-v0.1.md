@@ -310,11 +310,12 @@ core over Typed HIR construction; the observable rules must not diverge.)
 A host exposing the Agent IR logically offers: **validate** (document →
 diagnostics or HIR), **export** (HIR/program → canonical document),
 **run** (document + supplied input bytes + limits → execution result,
-§8.3), and **explain/report** (optimization report, §8.4). Wire bindings,
-permission levels (validate vs. run vs. compile), and atomic edit/patch
-semantics are **not defined yet** — that is the AUD-11 gate (§14), which
-must close before any public agent API is offered. This document fixes
-only the document format and result shapes, and only experimentally.
+§8.3), and **explain/report** (optimization report, §8.4). Permission
+levels (validate vs. run vs. compile) were decided with gate G3; the
+wire binding is decided in `wire-api-decision.md` (JSON Lines over
+stdio via `say serve`, implemented in slices W1–W3 at M7). Atomic
+edit/patch semantics remain undefined. This document fixes only the
+document format and result shapes, and only experimentally.
 
 ### 8.3 Error and result representation
 
