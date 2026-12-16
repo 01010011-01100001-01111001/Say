@@ -1,0 +1,14 @@
+name: Install pinned Zig
+description: Installs Zig 0.17.1 (pinned in mise.toml/build.zig.zon) and verifies the version.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Zig 0.17.1
+      uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      with:
+        version: 0.17.1
+
+    - name: Verify Zig version
+      shell: bash
+      run: zig version
