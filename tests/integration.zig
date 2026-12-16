@@ -164,9 +164,11 @@ test "optimizer is reachable through the library surface" {
     defer lowered.deinit();
     var optimized = try say.optimize.optimize(alloc, std.testing.io, &lowered, .{});
     defer optimized.deinit();
-    try std.testing.expectEqual(@as(usize, 1), optimized.report.records.len);
+    try std.testing.expectEqual(@as(usize, 2), optimized.report.records.len);
     try std.testing.expectEqualStrings("TFOLD-01", optimized.report.records[0].rule);
+    try std.testing.expectEqualStrings("DCE-01", optimized.report.records[1].rule);
     const json = try optimized.report.toJson(alloc);
     defer alloc.free(json);
     try std.testing.expect(std.mem.indexOf(u8, json, "TFOLD-01") != null);
+    try std.testing.expect(std.mem.indexOf(u8, json, "DCE-01") != null);
 }

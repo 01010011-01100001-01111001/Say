@@ -1,6 +1,6 @@
 # SAY Project Status
 
-Last updated: 2026-12-15
+Last updated: 2026-12-16
 
 ## Project Overview
 
@@ -14,9 +14,10 @@ predictable execution semantics, and no AI dependency at runtime.
 - **Milestone ID:** M6
 - **Name:** Optimization Engine
 - **Status:** In Progress — G5 closed and merged (PR #29); optimizer
-  skeleton + TFOLD-01 implemented on `feat/m6-optimizer` (pending
-  review/merge). M5 completed (PR #25/#26/#27); M4–M1 completed
-  (PR #21/#14/#10/#7 and earlier)
+  skeleton + TFOLD-01 merged (PR #30); DCE-01 dead pure-op elimination
+  implemented on `feat/m6-dce-01` (pending review/merge; issue #17).
+  M5 completed (PR #25/#26/#27); M4–M1 completed (PR #21/#14/#10/#7 and
+  earlier)
 - **Objective:** Close G5 (benchmark workloads/baselines, compile-time
   budget, per-transform benefit criteria), then ship individually
   whitelisted, differentially verified transforms. See
@@ -44,8 +45,9 @@ checker/Typed HIR, interpreter, resource accounting (PR #8/#9/#10) —
 the complete M3 Agent IR (PR #11–#14), M4 ICIR lowering + structural
 verifier (PR #21), and the complete M5 native backend — charge
 instructions, Zig emitter/runtime, sandboxed invocation, differential
-harness (PR #25/#26/#27). Gates G1–G4 are closed (PR #11, PR #22).
-M1–M5 are complete; the optimizer is identity (absent) until G5/M6.
+harness (PR #25/#26/#27), and the M6 optimizer skeleton + TFOLD-01
+(PR #30). Gates G1–G5 are closed (PR #11, PR #22, PR #29).
+M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 
 ## Active Work
 
@@ -66,7 +68,8 @@ M1–M5 are complete; the optimizer is identity (absent) until G5/M6.
 | M5 Zig emitter + runtime helpers | Hasan Mohamed | `feat/m5-emitter` | Completed — merged in PR #26 |
 | M5 sandboxed build invocation + differential harness | Hasan Mohamed | `feat/m5-native-harness` | Completed — merged in PR #27 (issue #16 closed) |
 | M6 gate G5 cost model | Hasan Mohamed | `docs/m6-g5` | Completed — merged in PR #29 |
-| M6 optimizer skeleton + TFOLD-01 | Hasan Mohamed | `feat/m6-optimizer` | In Progress — implemented, pending review/merge (issue #17) |
+| M6 optimizer skeleton + TFOLD-01 | Hasan Mohamed | `feat/m6-optimizer` | Completed — merged in PR #30 (issue #17) |
+| M6 DCE-01 dead pure-op elimination | loayabdalslam | `feat/m6-dce-01` | In Progress — implemented, pending review/merge (issue #17) |
 
 ## Pending Decisions
 
@@ -90,18 +93,14 @@ M1–M5 are complete; the optimizer is identity (absent) until G5/M6.
 
 ## Next Step
 
-Review and merge the M6 optimizer slice (`feat/m6-optimizer`:
-identity-by-default pipeline with TFOLD-01 constant folding +
-dead-literal cleanup, optimization report with verification status,
-deep-copy input immutability, emitter defined-register fix, and
-`--optimized` differential smoke in CI). Then DCE-01 on the same
-branch (issue #17). Continuous fuzzing runs via the project mutation
-runner (`zig build fuzz`, wired in CI; issue #20) because the Zig
-0.17.1 builtin fuzzer fails in its own harness (corrupted coverage
-file, reproduced on a minimal single-file project).
+Review and merge `feat/m6-dce-01` (DCE-01 dead pure-op elimination per
+the G5 contract, issue #17), then evaluate `BRANCH-01` or move to M7
+CLI and agent host tooling (issue #18). Continuous fuzzing runs via
+the project mutation runner (`zig build fuzz`, wired in CI; issue #20)
+because the Zig 0.17.1 builtin fuzzer fails in its own harness
+(corrupted coverage file, reproduced on a minimal single-file project).
 
 ## Last Updated
 
-2026-12-15 — M5 completed (PR #25/#26/#27; issue #16 closed). G5
-closed and merged (PR #29). M6 optimizer skeleton + TFOLD-01
-implemented on `feat/m6-optimizer` (pending review/merge; issue #17).
+2026-12-16 — PR #30 (TFOLD-01) merged; DCE-01 implemented on
+`feat/m6-dce-01` (pending review/merge; issue #17).

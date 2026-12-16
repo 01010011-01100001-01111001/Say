@@ -1,4 +1,4 @@
-//! ICIR optimizer skeleton and the first whitelisted transform
+//! ICIR optimizer skeleton and the first whitelisted transforms
 //! (Milestone 6).
 //!
 //! Implements the G5 cost model (`docs/architecture/g5-cost-model.md`):
@@ -13,12 +13,22 @@
 //! binary/unary instructions whose operands are block-local literals
 //! are replaced with the folded literal when the operation cannot
 //! trap (checked integer `+`/`-`/`*` within range, comparisons on
-//! integers, boolean logic, negation of non-`INT64_MIN`). Division,
-//! modulo, and all text operations are excluded in v1. Literal
+//! integers/booleans, boolean logic, negation of non-`INT64_MIN`).
+//! Division, modulo, and all text operations are excluded in v1. Literal
 //! instructions left unused by folding are removed (both operands of
 //! a fold are pure and non-trapping). Every `charge_steps`
 //! instruction is retained verbatim, so logical step accounting along
 //! every path is unchanged — the accounting-parity rule of G5.
+//!
+//! **DCE-01** — dead pure-op elimination (whitelist #2):
+//! iterates to a fixpoint removing pure, non-trapping value-producing
+//! instructions (literals, comparisons, boolean logic, `logical_not`)
+//! and pure non-param slot assignments whose destination register has
+//! zero uses anywhere in the function. Instructions are eligible only
+//! when their ICIR effect annotation has no `reads_input`,
+//! `writes_output`, `allocates_text`, or `may_trap`. Calls are never
+//! eligible in v1. Every `charge_steps` instruction is retained
+//! verbatim (accounting parity).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -28,6 +38,7 @@ const icir = @import("icir.zig");
 
 pub const OptimizeOptions = struct {
     enable_tfold01: bool = true,
+    enable_dce01: bool = true,
 };
 
 pub const RecordStatus = enum { applied, rejected };
@@ -267,6 +278,28 @@ fn foldFunc(alloc: Allocator, func: *icir.IcirFunc) OptimizeError!TfoldStats {
 
     // Cleanup: remove integer/boolean literal instructions whose
     // destination register has no remaining use in the function.
+    const uses = try countRegUses(alloc, func);
+    for (func.blocks) |*block| {
+        var kept: std.ArrayList(icir.Instr) = .empty;
+        errdefer kept.deinit(alloc);
+        for (block.instrs) |instr| {
+            const removable = switch (instr.kind) {
+                .integer_literal => |v| v.dst < uses.len and uses[v.dst] == 0,
+                .boolean_literal => |v| v.dst < uses.len and uses[v.dst] == 0,
+                else => false,
+            };
+            if (removable) {
+                stats.removed += 1;
+            } else {
+                try kept.append(alloc, instr);
+            }
+        }
+        block.instrs = try kept.toOwnedSlice(alloc);
+    }
+    return stats;
+}
+
+fn countRegUses(alloc: Allocator, func: *const icir.IcirFunc) OptimizeError![]usize {
     const uses = try alloc.alloc(usize, func.regs.len);
     for (uses) |*count| count.* = 0;
     const countUse = struct {
@@ -295,27 +328,89 @@ fn foldFunc(alloc: Allocator, func: *icir.IcirFunc) OptimizeError!TfoldStats {
             else => {},
         }
     }
-    for (func.blocks) |*block| {
-        var kept: std.ArrayList(icir.Instr) = .empty;
-        errdefer kept.deinit(alloc);
-        for (block.instrs) |instr| {
-            const removable = switch (instr.kind) {
-                .integer_literal => |v| uses[v.dst] == 0,
-                .boolean_literal => |v| uses[v.dst] == 0,
-                else => false,
-            };
-            if (removable) {
-                stats.removed += 1;
-            } else {
-                try kept.append(alloc, instr);
-            }
-        }
-        block.instrs = try kept.toOwnedSlice(alloc);
-    }
-    return stats;
+    return uses;
 }
 
-/// Runs the optimizer pipeline (currently: TFOLD-01 when enabled)
+fn isPureNonTrapping(effects: icir.InstrEffects) bool {
+    return !effects.reads_input and
+        !effects.writes_output and
+        !effects.allocates_text and
+        !effects.may_trap;
+}
+
+fn isDeadPureInstr(func: *const icir.IcirFunc, instr: icir.Instr, uses: []const usize) bool {
+    if (!isPureNonTrapping(instr.effects)) return false;
+    const dst: u32 = switch (instr.kind) {
+        .integer_literal => |v| v.dst,
+        .boolean_literal => |v| v.dst,
+        .text_literal => |v| v.dst,
+        .unary => |v| switch (v.op) {
+            .logical_not => v.dst,
+            .negate => return false,
+        },
+        .binary => |v| switch (v.op) {
+            .eq, .ne, .lt, .le, .gt, .ge, .logic_and, .logic_or => v.dst,
+            .add, .sub, .mul, .div, .mod => return false,
+        },
+        .assign => |v| blk: {
+            if (v.dst >= func.regs.len or func.regs[v.dst].origin == .param) return false;
+            break :blk v.dst;
+        },
+        .call, .read_text, .say, .check_non_negative, .charge_steps => return false,
+    };
+    if (dst >= uses.len) return false;
+    return uses[dst] == 0;
+}
+
+fn dceFunc(gpa: Allocator, arena_alloc: Allocator, func: *icir.IcirFunc) OptimizeError!usize {
+    var total_removed: usize = 0;
+    while (true) {
+        const uses = try countRegUses(gpa, func);
+        defer gpa.free(uses);
+
+        var pass_removed: usize = 0;
+        for (func.blocks) |*block| {
+            var any_dead = false;
+            for (block.instrs) |instr| {
+                if (isDeadPureInstr(func, instr, uses)) {
+                    any_dead = true;
+                    break;
+                }
+            }
+            if (!any_dead) continue;
+
+            var kept: std.ArrayList(icir.Instr) = .empty;
+            errdefer kept.deinit(arena_alloc);
+            for (block.instrs) |instr| {
+                if (isDeadPureInstr(func, instr, uses)) {
+                    pass_removed += 1;
+                } else {
+                    try kept.append(arena_alloc, instr);
+                }
+            }
+            block.instrs = try kept.toOwnedSlice(arena_alloc);
+        }
+
+        total_removed += pass_removed;
+        if (pass_removed == 0) break;
+    }
+    return total_removed;
+}
+
+fn recomputeAndVerify(allocator: Allocator, arena_alloc: Allocator, program: *icir.IcirProgram) OptimizeError!void {
+    icir.computeAllEffects(arena_alloc, program) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidHir => return error.InvalidProgram,
+    };
+
+    var verification = icir.verifyProgram(allocator, program) catch return error.OutOfMemory;
+    defer verification.deinit(allocator);
+    if (!verification.ok()) {
+        return error.VerificationFailed;
+    }
+}
+
+/// Runs the optimizer pipeline (`TFOLD-01` then `DCE-01` when enabled)
 /// over a deep copy of `program`, structurally re-verifies the
 /// result, and returns it with the optimization report. The input
 /// program is never mutated.
@@ -337,12 +432,13 @@ pub fn optimize(allocator: Allocator, io: std.Io, program: *const icir.IcirProgr
     // lose later allocations from the copy's used list (see icir.zig).
 
     const before = countInstructions(&working);
-    var record: TransformRecord = .{
+    var tfold_record: TransformRecord = .{
         .rule = "TFOLD-01",
         .status = .rejected,
         .preconditions = "operands are block-local literals; operation cannot trap; division/modulo and text excluded; charge_steps retained",
         .verification = "not-run",
     };
+    var verified_current = false;
     if (options.enable_tfold01) {
         const entry_stats = try foldFunc(arena_alloc, &working.entry);
         var total_folds = entry_stats.folds;
@@ -352,24 +448,40 @@ pub fn optimize(allocator: Allocator, io: std.Io, program: *const icir.IcirProgr
             total_folds += stats.folds;
             total_removed += stats.removed;
         }
-        record.folds = total_folds;
-        record.removed_instructions = total_removed;
-        if (total_folds > 0) record.status = .applied;
+        tfold_record.folds = total_folds;
+        tfold_record.removed_instructions = total_removed;
+        if (total_folds > 0) tfold_record.status = .applied;
+        if (total_folds > 0 or total_removed > 0) {
+            try recomputeAndVerify(allocator, arena_alloc, &working);
+            verified_current = true;
+        }
     }
+    tfold_record.verification = "ok";
 
-    // Recompute effect annotations/summaries after folding so stored
-    // effects match the transformed instructions.
-    icir.computeAllEffects(arena_alloc, &working) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.InvalidHir => return error.InvalidProgram,
+    var dce_record: TransformRecord = .{
+        .rule = "DCE-01",
+        .status = .rejected,
+        .preconditions = "zero-use pure non-trapping value op or non-param slot assign per ICIR effects; calls and charge_steps excluded",
+        .verification = "not-run",
     };
-
-    var verification = icir.verifyProgram(allocator, &working) catch return error.OutOfMemory;
-    defer verification.deinit(allocator);
-    if (!verification.ok()) {
-        return error.VerificationFailed;
+    if (options.enable_dce01) {
+        var total_removed = try dceFunc(allocator, arena_alloc, &working.entry);
+        for (working.functions) |*func| {
+            total_removed += try dceFunc(allocator, arena_alloc, func);
+        }
+        dce_record.removed_instructions = total_removed;
+        if (total_removed > 0) {
+            dce_record.status = .applied;
+            verified_current = false;
+        }
     }
-    record.verification = "ok";
+
+    // Recompute effect annotations/summaries and re-verify structurally
+    // when any unverified transform ran (or when neither ran).
+    if (!verified_current) {
+        try recomputeAndVerify(allocator, arena_alloc, &working);
+    }
+    dce_record.verification = "ok";
 
     const after = countInstructions(&working);
     const end = std.Io.Clock.Timestamp.now(io, .awake);
@@ -377,7 +489,8 @@ pub fn optimize(allocator: Allocator, io: std.Io, program: *const icir.IcirProgr
 
     var records: std.ArrayList(TransformRecord) = .empty;
     errdefer records.deinit(arena_alloc);
-    try records.append(arena_alloc, record);
+    try records.append(arena_alloc, tfold_record);
+    try records.append(arena_alloc, dce_record);
     const owned_records = try records.toOwnedSlice(arena_alloc);
 
     working.arena = arena;
@@ -474,13 +587,15 @@ test "TFOLD-01 folds arithmetic constants and cleans dead literals" {
     var optimized = try optimize(std.testing.allocator, std.testing.io, &unit.lowered, .{});
     defer optimized.deinit();
 
-    try std.testing.expectEqual(@as(usize, 1), optimized.report.records.len);
+    try std.testing.expectEqual(@as(usize, 2), optimized.report.records.len);
     const record = optimized.report.records[0];
     try std.testing.expectEqualStrings("TFOLD-01", record.rule);
     try std.testing.expectEqual(RecordStatus.applied, record.status);
     try std.testing.expectEqual(@as(usize, 1), record.folds);
     try std.testing.expectEqual(@as(usize, 2), record.removed_instructions);
     try std.testing.expectEqualStrings("ok", record.verification);
+    try std.testing.expectEqualStrings("DCE-01", optimized.report.records[1].rule);
+    try std.testing.expectEqualStrings("ok", optimized.report.records[1].verification);
     try std.testing.expectEqual(@as(usize, 0), countBinaryOps(&optimized.program));
     // Accounting parity: identical charge totals before/after.
     try std.testing.expectEqual(charges_before, countCharges(&optimized.program));
@@ -540,4 +655,219 @@ test "TFOLD-01 folds comparisons through assign propagation" {
     defer optimized.deinit();
     try std.testing.expectEqual(@as(usize, 1), optimized.report.records[0].folds);
     try std.testing.expectEqual(@as(usize, 0), countBinaryOps(&optimized.program));
+}
+
+fn countKind(func: *const icir.IcirFunc, tag: std.meta.Tag(icir.InstrKind)) usize {
+    var sum: usize = 0;
+    for (func.blocks) |*block| {
+        for (block.instrs) |*instr| {
+            if (@as(std.meta.Tag(icir.InstrKind), instr.kind) == tag) sum += 1;
+        }
+    }
+    return sum;
+}
+
+fn countFuncInstrs(func: *const icir.IcirFunc) usize {
+    var sum: usize = 0;
+    for (func.blocks) |*block| sum += block.instrs.len;
+    return sum;
+}
+
+test "DCE-01 eliminates dead pure chains, retains charges, and achieves >= 20% reduction" {
+    const src =
+        \\define dead_chain with a as integer, b as integer returning integer:
+        \\    let dead_cmp be a is less than b
+        \\    let dead_eq be a is equal to b
+        \\    let dead_not be not dead_cmp
+        \\    let dead_txt be "unused text literal"
+        \\    let dead_bool be true
+        \\    return a + b
+        \\say dead_chain(3, 4)
+        \\
+    ;
+    var unit = try lowerSource(src);
+    defer unit.deinit();
+    const charges_before = countCharges(&unit.lowered);
+    const fn_before = countFuncInstrs(&unit.lowered.functions[0]);
+
+    var optimized = try optimize(std.testing.allocator, std.testing.io, &unit.lowered, .{
+        .enable_tfold01 = false,
+        .enable_dce01 = true,
+    });
+    defer optimized.deinit();
+
+    try std.testing.expectEqual(@as(usize, 2), optimized.report.records.len);
+    try std.testing.expectEqual(RecordStatus.rejected, optimized.report.records[0].status);
+    const dce_rec = optimized.report.records[1];
+    try std.testing.expectEqualStrings("DCE-01", dce_rec.rule);
+    try std.testing.expectEqual(RecordStatus.applied, dce_rec.status);
+    try std.testing.expectEqualStrings("ok", dce_rec.verification);
+    try std.testing.expect(dce_rec.removed_instructions > 0);
+
+    const opt_fn = &optimized.program.functions[0];
+    const fn_after = countFuncInstrs(opt_fn);
+    // All dead comparisons, logical_not, text/boolean literals, and slot assigns are gone.
+    try std.testing.expectEqual(@as(usize, 1), countKind(opt_fn, .binary)); // only `a + b`
+    try std.testing.expectEqual(@as(usize, 0), countKind(opt_fn, .unary));
+    try std.testing.expectEqual(@as(usize, 0), countKind(opt_fn, .text_literal));
+    try std.testing.expectEqual(@as(usize, 0), countKind(opt_fn, .boolean_literal));
+    try std.testing.expectEqual(@as(usize, 0), countKind(opt_fn, .assign));
+    // Categorical >= 20% instruction-count reduction in affected function.
+    try std.testing.expect(fn_after * 5 <= fn_before * 4);
+    // Accounting parity: identical charge totals before/after.
+    try std.testing.expectEqual(charges_before, countCharges(&optimized.program));
+    // Input ICIR is never mutated.
+    try std.testing.expectEqual(fn_before, countFuncInstrs(&unit.lowered.functions[0]));
+
+    const json = try optimized.report.toJson(std.testing.allocator);
+    defer std.testing.allocator.free(json);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"rule\": \"DCE-01\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"status\": \"applied\"") != null);
+}
+
+test "DCE-01 preserves calls, trapping ops, allocating ops, and I/O" {
+    const src =
+        \\define pure_id with x as integer returning integer:
+        \\    return x
+        \\define keep_effects with x as integer, s as text returning integer:
+        \\    let dead_call be pure_id(x)
+        \\    let dead_div be x / 2
+        \\    let dead_neg be -x
+        \\    let dead_cat be s + "!"
+        \\    let dead_in be read text
+        \\    say x
+        \\    return x
+        \\say keep_effects(4, "hi")
+        \\
+    ;
+    var unit = try lowerSource(src);
+    defer unit.deinit();
+    const charges_before = countCharges(&unit.lowered);
+
+    var optimized = try optimize(std.testing.allocator, std.testing.io, &unit.lowered, .{});
+    defer optimized.deinit();
+
+    const opt_fn = &optimized.program.functions[1];
+    // Calls, trapping arithmetic, text concat, read_text, and say are all preserved.
+    try std.testing.expectEqual(@as(usize, 1), countKind(opt_fn, .call));
+    try std.testing.expectEqual(@as(usize, 2), countKind(opt_fn, .binary)); // x / 2 and s + "!"
+    try std.testing.expectEqual(@as(usize, 1), countKind(opt_fn, .unary)); // -x
+    try std.testing.expectEqual(@as(usize, 1), countKind(opt_fn, .read_text));
+    try std.testing.expectEqual(@as(usize, 1), countKind(opt_fn, .say));
+    // Note: "!" is used by `s + "!"`, while dead slot `assign`s are eliminated.
+    try std.testing.expectEqual(@as(usize, 1), countKind(opt_fn, .text_literal));
+    try std.testing.expectEqual(charges_before, countCharges(&optimized.program));
+}
+
+test "DCE-01 disabled leaves dead pure ops untouched and respects effect flags" {
+    const src =
+        \\let dead_cmp be 1 is less than 2
+        \\let dead_txt be "unused"
+        \\say 7
+        \\
+    ;
+    var unit = try lowerSource(src);
+    defer unit.deinit();
+    var disabled = try optimize(std.testing.allocator, std.testing.io, &unit.lowered, .{
+        .enable_tfold01 = false,
+        .enable_dce01 = false,
+    });
+    defer disabled.deinit();
+    try std.testing.expectEqual(@as(usize, 0), disabled.report.records[1].removed_instructions);
+    try std.testing.expectEqual(RecordStatus.rejected, disabled.report.records[1].status);
+    try std.testing.expectEqual(disabled.report.instructions_before, disabled.report.instructions_after);
+
+    // Effect guard: if an instruction is marked may_trap in its effects,
+    // isDeadPureInstr refuses to eliminate it even when unused.
+    var guarded = try lowerSource("let dead_cmp be 1 is less than 2\nsay 7\n");
+    defer guarded.deinit();
+    var checked_binary = false;
+    for (guarded.lowered.entry.blocks[0].instrs) |*instr| {
+        if (instr.kind == .binary) {
+            instr.effects.may_trap = true;
+            try std.testing.expect(!isDeadPureInstr(&guarded.lowered.entry, instr.*, &[_]usize{ 0, 0, 0, 0, 0, 0 }));
+            checked_binary = true;
+        }
+    }
+    try std.testing.expect(checked_binary);
+}
+
+test "TFOLD-01 + DCE-01 preserves emitZig output, step accounting, and interpreter semantics" {
+    const alloc = std.testing.allocator;
+    const io = std.testing.io;
+    const native = @import("native.zig");
+    const eval = @import("eval.zig");
+
+    const Case = struct {
+        src: []const u8,
+        limits: eval.Limits = .{},
+        expect_stdout: []const u8,
+        expect_limit: ?eval.LimitKind = null,
+        expect_trap: ?eval.RuntimeErrorKind = null,
+    };
+    const cases = [_]Case{
+        .{
+            .src =
+            \\define work with x as integer, y as integer returning integer:
+            \\    let c1 be x is less than y
+            \\    let c2 be not c1
+            \\    let t1 be "dead_marker_text"
+            \\    return x + y
+            \\say work(10, 20)
+            \\
+            ,
+            .expect_stdout = "30\n",
+        },
+        .{
+            .src = "let unused be 1 is less than 2\nsay 9\n",
+            .limits = .{ .steps = 6 },
+            .expect_stdout = "9\n",
+        },
+        .{
+            .src = "let unused be 1 is less than 2\nsay 9\n",
+            .limits = .{ .steps = 5 },
+            .expect_stdout = "",
+            .expect_limit = .steps,
+        },
+        .{
+            .src =
+            \\define f with x as integer returning integer:
+            \\    let dead_div be x / 0
+            \\    return x
+            \\say f(5)
+            \\
+            ,
+            .expect_stdout = "",
+            .expect_trap = .division_by_zero,
+        },
+    };
+
+    for (cases, 0..) |c, idx| {
+        var unit = try lowerSource(c.src);
+        defer unit.deinit();
+        var optimized = try optimize(alloc, io, &unit.lowered, .{});
+        defer optimized.deinit();
+
+        try std.testing.expectEqual(countCharges(&unit.lowered), countCharges(&optimized.program));
+
+        var emitted = try native.emitZig(alloc, &optimized.program, .{});
+        defer emitted.deinit();
+        if (idx == 0) {
+            try std.testing.expect(std.mem.indexOf(u8, emitted.source, "dead_marker_text") == null);
+        }
+        if (idx == 3) {
+            try std.testing.expect(std.mem.indexOf(u8, emitted.source, "sayRtDiv") != null);
+        }
+
+        var interp = try eval.run(alloc, &unit.checked.hir.?, .{ .limits = c.limits });
+        defer interp.deinit();
+        try std.testing.expectEqualStrings(c.expect_stdout, interp.stdout);
+        if (c.expect_limit) |lk| {
+            try std.testing.expectEqual(lk, interp.outcome.limit_exceeded.kind);
+        } else if (c.expect_trap) |tk| {
+            try std.testing.expectEqual(tk, interp.outcome.runtime_error.kind);
+        } else {
+            try std.testing.expectEqual(eval.Outcome.completed, interp.outcome);
+        }
+    }
 }

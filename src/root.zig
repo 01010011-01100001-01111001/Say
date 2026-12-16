@@ -35,8 +35,8 @@ pub const icir = @import("icir.zig");
 /// (Milestone 5).
 pub const native = @import("native.zig");
 
-/// ICIR optimizer: identity skeleton and the TFOLD-01 constant-folding
-/// transform with optimization reports (Milestone 6, gate G5).
+/// ICIR optimizer: identity skeleton and the whitelisted TFOLD-01 and
+/// DCE-01 transforms with optimization reports (Milestone 6, gate G5).
 pub const optimize = @import("optimize.zig");
 
 /// Compiler version reported by the `say` executable.
