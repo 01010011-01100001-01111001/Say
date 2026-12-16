@@ -929,8 +929,33 @@ pub fn buildNative(allocator: Allocator, io: std.Io, program: *const icir.IcirPr
     }
 
     const artifact_path = try std.fs.path.join(a, &.{ workspace_path, "say-program" });
-    cwd.rename(artifact_path, cwd, output_path, io) catch |err| {
-        return fail(arena, a, try std.fmt.allocPrint(a, "finalizing artifact failed: {s}", .{@errorName(err)}));
+    cwd.rename(artifact_path, cwd, output_path, io) catch |err| switch (err) {
+        error.CrossDevice => {
+            // Destination is on another device: copy to a temp file in
+            // the destination directory, then rename within it (atomic
+            // on that filesystem) so callers never see a partial file.
+            const bytes = cwd.readFileAlloc(io, artifact_path, a, .limited(64 * 1024 * 1024)) catch {
+                return fail(arena, a, try std.fmt.allocPrint(a, "finalizing artifact failed: CrossDevice copy read failed", .{}));
+            };
+            var rnd: [8]u8 = undefined;
+            io.random(&rnd);
+            const tmp_path = try std.fmt.allocPrint(a, "{s}.tmp-{x}", .{ output_path, rnd });
+            {
+                var tmp_file = cwd.createFile(io, tmp_path, .{ .permissions = .executable_file }) catch {
+                    return fail(arena, a, try std.fmt.allocPrint(a, "finalizing artifact failed: CrossDevice copy write failed", .{}));
+                };
+                defer tmp_file.close(io);
+                tmp_file.writeStreamingAll(io, bytes) catch {
+                    cwd.deleteFile(io, tmp_path) catch {};
+                    return fail(arena, a, try std.fmt.allocPrint(a, "finalizing artifact failed: CrossDevice copy write failed", .{}));
+                };
+            }
+            cwd.rename(tmp_path, cwd, output_path, io) catch {
+                cwd.deleteFile(io, tmp_path) catch {};
+                return fail(arena, a, try std.fmt.allocPrint(a, "finalizing artifact failed: CrossDevice copy rename failed", .{}));
+            };
+        },
+        else => return fail(arena, a, try std.fmt.allocPrint(a, "finalizing artifact failed: {s}", .{@errorName(err)})),
     };
     cleanup_workspace = false;
     if (!options.keep_source) {

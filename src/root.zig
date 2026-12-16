@@ -39,6 +39,9 @@ pub const native = @import("native.zig");
 /// DCE-01 transforms with optimization reports (Milestone 6, gate G5).
 pub const optimize = @import("optimize.zig");
 
+/// Command-line interface over the library surfaces (Milestone 7).
+pub const cli = @import("cli.zig");
+
 /// Compiler version reported by the `say` executable.
 pub const version = "0.0.0";
 
@@ -63,4 +66,5 @@ test {
     _ = @import("icir.zig");
     _ = @import("native.zig");
     _ = @import("optimize.zig");
+    _ = @import("cli.zig");
 }

@@ -82,6 +82,23 @@ var verification = try say.icir.verifyProgram(alloc, &lowered);
 defer verification.deinit(alloc);
 ```
 
+## Command line
+
+```sh
+say run <file> [--native] [--optimized] [--mode <mode>]   # interpret (default) or run compiled
+say check <file>                                          # lex/parse/check diagnostics
+say build <file> [-o <output>] [--optimized] [--mode <mode>]
+say export <file> [-o <output>]                           # source -> canonical Agent IR
+say validate <file>                                       # Agent IR document -> diagnostics or ok
+say --help / --version
+```
+
+Exit codes: `0` ok, `1` diagnostics, `2` usage/IO/build failure,
+`3` runtime trap, `4` limit exceeded (stderr carries the exact kind
+name for 3/4). Modes: `debug` (default), `release-safe`,
+`release-fast`, `release-small`. `--optimized` applies the ICIR
+optimizer (TFOLD-01 + DCE-01) on the native build path.
+
 ## Development
 
 ```sh
