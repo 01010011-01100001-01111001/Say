@@ -130,9 +130,9 @@ current snapshot.
   bounded programs, and receive machine-readable diagnostics/reports;
   untrusted documents cannot escape declared limits or I/O mediation.
 - **Current status:** **In Progress** — CLI merged (PR #32), host
-  operations + `say explain` merged (PR #33); hardening slice
-  implemented on `feat/m7-hardening` (streaming native runs,
-  `--json` agent outputs; pending review/merge; issue #18).
+  operations + `say explain` merged (PR #33), hardening merged
+  (PR #35); wire-API decision drafted on `docs/wire-api` (pending
+  review/merge; issue #18).
 
 ## M8 — Testing, Benchmarking and Beta Preparation
 
