@@ -147,9 +147,9 @@ current snapshot.
 - **Acceptance criteria:** Every diagnostic code has a test; benchmark
   methodology reproducible from the repo; no performance claim without a
   named baseline and workload.
-- **Current status:** **In Progress** — benchmark harness and
-  measured record landed on `feat/bench-harness`
-  (`docs/benchmarking.md`; pending review/merge; issue #19).
+- **Current status:** **In Progress** — benchmark harness merged
+  (PR #37, `docs/benchmarking.md`); diagnostics catalogue drafted on
+  `feat/diagnostics-catalogue` (pending review/merge; issue #19).
   Conformance gating and beta criteria follow.
 
 ## Dependency summary

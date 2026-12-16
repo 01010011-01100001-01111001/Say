@@ -89,7 +89,7 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 | G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Drafted in `g5-cost-model.md`; closes on merge |
 | Numeric resource-limit profile defaults (accounting model is settled) | Type-system §§8, 10; Agent IR §10 | Confirmed at M2 — `eval.default_limits` (steps 1,000,000; call_depth 1024; input/output 1 MiB; text 16 MiB) |
 | ICIR operation set and effect-summary placement | ADR-0004 | Resolved at M4 (mutable-slot ICIR; ICIR-level effect fixpoint) |
-| Diagnostic per-code catalogue details (taxonomy is settled) | Overview §9 | Drafted per phase at M1–M4 (`SAY-LEX/PARSE/SEM/VAL/ICE`); final freeze at M8 |
+| Diagnostic per-code catalogue details (taxonomy is settled) | Overview §9 | Consolidated in `docs/diagnostics-catalogue.md` on `feat/diagnostics-catalogue` (pending review/merge); every code now has a named emission test |
 | Native allocation strategy | ADR-0006; type-system §6.3 | Resolved at G4 (per-process arena, freed on every exit path) |
 
 ## Blockers
@@ -100,9 +100,11 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 
 ## Next Step
 
-Review and merge the benchmark harness (`feat/bench-harness`:
-G5 W1–W5 workloads against B1/B2/B3 baselines, measured record in
-`docs/benchmarking.md`; issue #19). The wire-API implementation
+Review and merge the diagnostics catalogue
+(`feat/diagnostics-catalogue`: consolidated `SAY-LEX/PARSE/SEM/
+VAL/ICE` catalogue in `docs/diagnostics-catalogue.md`, with named
+emission tests closing the last 16 code-coverage gaps; issue #19).
+The benchmark harness merged in PR #37. The wire-API implementation
 (W1–W3, issue #18) is expected as small spec-compliant PR(s) from
 latest `main` per the PR #5 closure note. BRANCH-01 stays deferred
 per measurement.
@@ -117,5 +119,6 @@ reproduced on a minimal single-file project).
 PR #30), M7 CLI merged in PR #32, host operations + `say explain`
 merged in PR #33, and BRANCH-01 deferred by measurement with M6
 closed in PR #34. M7 hardening merged in PR #35 and the wire-API
-decision merged in PR #36. Benchmark harness implemented on
-`feat/bench-harness` (pending review/merge; issue #19).
+decision merged in PR #36, and the benchmark harness merged in
+PR #37. Diagnostics catalogue implemented on
+`feat/diagnostics-catalogue` (pending review/merge; issue #19).
