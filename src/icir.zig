@@ -1539,3 +1539,16 @@ test "verifier rejects a zero charge amount" {
     outcome.lowered.entry.blocks[0].instrs[0].kind.charge_steps.amount = 0;
     try expectVerifyCode(&outcome.lowered, .type_mismatch);
 }
+
+test "verifier: self-referential operand is an undefined register" {
+    var outcome = try lowerSource("say 1 + 2\n");
+    defer outcome.unit.deinit();
+    defer outcome.lowered.deinit();
+    // instrs: charge(say), charge(binary), charge(lit1), lit1,
+    // charge(lit2), lit2, binary, say — point binary's left operand
+    // at the binary's own destination, so it is used before any
+    // definition on every path.
+    const binary = &outcome.lowered.entry.blocks[0].instrs[6].kind.binary;
+    binary.left = binary.dst;
+    try expectVerifyCode(&outcome.lowered, .undefined_register);
+}

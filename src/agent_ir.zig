@@ -3162,3 +3162,71 @@ test "source and Agent IR executions agree (§13 sources round-tripped)" {
         try std.testing.expectEqualStrings(direct.stdout, via_ir.stdout);
     }
 }
+
+test "validator catalogue: remaining codes are emitted by their triggers" {
+    const hdr = "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[],\"entry\":[";
+    const f_int = "{\"id\":\"fn-f\",\"name\":\"f\",\"params\":[{\"symbol\":\"p-a\",\"name\":\"a\",\"type\":\"integer\"}],\"result_type\":\"integer\",\"body\":[{\"kind\":\"return\",\"id\":\"op-f1\",\"value\":{\"kind\":\"variable\",\"id\":\"op-f2\",\"symbol\":\"p-a\",\"result_type\":\"integer\"}}]}";
+    // redeclaration_in_same_scope: two lets of one symbol in entry.
+    try expectImportCode(
+        hdr ++
+            "{\"kind\":\"let\",\"id\":\"op-1\",\"name\":\"x\",\"symbol\":\"s-x\",\"mutable\":false,\"declared_type\":null," ++
+            "\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-2\",\"value\":\"1\",\"result_type\":\"integer\"}}," ++
+            "{\"kind\":\"let\",\"id\":\"op-3\",\"name\":\"x\",\"symbol\":\"s-x2\",\"mutable\":false,\"declared_type\":null," ++
+            "\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-4\",\"value\":\"2\",\"result_type\":\"integer\"}}]}",
+        .redeclaration_in_same_scope,
+    );
+    // type_mismatch: declared integer, text initializer.
+    try expectImportCode(
+        hdr ++
+            "{\"kind\":\"let\",\"id\":\"op-1\",\"name\":\"x\",\"symbol\":\"s-x\",\"mutable\":false,\"declared_type\":\"integer\"," ++
+            "\"value\":{\"kind\":\"text_literal\",\"id\":\"op-2\",\"value\":\"a\",\"result_type\":\"text\"}}]}",
+        .type_mismatch,
+    );
+    // argument_count_mismatch: f defined with one parameter, called
+    // with none.
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[" ++ f_int ++
+            "],\"entry\":[{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"call\",\"id\":\"op-2\",\"function\":\"fn-f\",\"args\":[],\"result_type\":\"integer\"}}]}",
+        .argument_count_mismatch,
+    );
+    // argument_type_mismatch: text argument for an integer parameter.
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[" ++ f_int ++
+            "],\"entry\":[{\"kind\":\"say\",\"id\":\"op-1\",\"value\":{\"kind\":\"call\",\"id\":\"op-2\",\"function\":\"fn-f\"," ++
+            "\"args\":[{\"kind\":\"text_literal\",\"id\":\"op-3\",\"value\":\"x\",\"result_type\":\"text\"}],\"result_type\":\"integer\"}}]}",
+        .argument_type_mismatch,
+    );
+    // return_outside_function: return in the entry block.
+    try expectImportCode(
+        hdr ++
+            "{\"kind\":\"return\",\"id\":\"op-1\",\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-2\",\"value\":\"1\",\"result_type\":\"integer\"}}]}",
+        .return_outside_function,
+    );
+    // return_in_procedure: unit function returning a value.
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[" ++
+            "{\"id\":\"fn-p\",\"name\":\"proc\",\"params\":[],\"result_type\":\"unit\",\"body\":[" ++
+            "{\"kind\":\"return\",\"id\":\"op-f1\",\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-f2\",\"value\":\"1\",\"result_type\":\"integer\"}}]}],\"entry\":[]}",
+        .return_in_procedure,
+    );
+    // return_type_mismatch: integer function returning text.
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[" ++
+            "{\"id\":\"fn-f\",\"name\":\"f\",\"params\":[],\"result_type\":\"integer\",\"body\":[" ++
+            "{\"kind\":\"return\",\"id\":\"op-f1\",\"value\":{\"kind\":\"text_literal\",\"id\":\"op-f2\",\"value\":\"x\",\"result_type\":\"text\"}}]}],\"entry\":[]}",
+        .return_type_mismatch,
+    );
+    // continue_outside_loop.
+    try expectImportCode(
+        hdr ++ "{\"kind\":\"continue\",\"id\":\"op-1\"}]}",
+        .continue_outside_loop,
+    );
+    // unreachable_statement: statement after a return in a function.
+    try expectImportCode(
+        "{\"format\":\"say-agent-ir\",\"version\":\"0.1\",\"program_id\":\"p\",\"functions\":[" ++
+            "{\"id\":\"fn-f\",\"name\":\"f\",\"params\":[],\"result_type\":\"integer\",\"body\":[" ++
+            "{\"kind\":\"return\",\"id\":\"op-f1\",\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-f2\",\"value\":\"1\",\"result_type\":\"integer\"}}," ++
+            "{\"kind\":\"say\",\"id\":\"op-f3\",\"value\":{\"kind\":\"integer_literal\",\"id\":\"op-f4\",\"value\":\"2\",\"result_type\":\"integer\"}}]}],\"entry\":[]}",
+        .unreachable_statement,
+    );
+}

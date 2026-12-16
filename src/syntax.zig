@@ -1277,3 +1277,33 @@ test "deep nesting is a diagnostic, never a crash (review probe regression)" {
         try expectParseCode(buf.items, .deep_nesting_exceeded);
     }
 }
+
+test "PARSE catalogue: remaining codes are emitted by their triggers" {
+    try expectParseCode("if true\n    say \"x\"\n", .expected_colon);
+    try expectParseCode("let be 5\n", .expected_identifier);
+    try expectParseCode("define f with a as be returning integer:\n    return 1\nsay f(1)\n", .expected_type);
+    try expectParseCode("say\n", .expected_expression);
+    try expectParseCode("repeat 3:\n    say 1\n", .expected_times);
+
+    // expected_dedent: a block that runs into EOF without a dedent
+    // token. The lexer normally synthesizes dedents at EOF, so this
+    // path is exercised with a hand-built token stream.
+    const span = source.Span{ .start = 0, .end = 0, .line = 1, .column = 1, .end_line = 1, .end_column = 1 };
+    const tokens = [_]source.Token{
+        .{ .kind = .@"if", .span = span, .lexeme = "if" },
+        .{ .kind = .true, .span = span, .lexeme = "true" },
+        .{ .kind = .colon, .span = span, .lexeme = ":" },
+        .{ .kind = .newline, .span = span, .lexeme = "\n" },
+        .{ .kind = .indent, .span = span, .lexeme = "    " },
+        .{ .kind = .say, .span = span, .lexeme = "say" },
+        .{ .kind = .integer_literal, .span = span, .lexeme = "1" },
+        .{ .kind = .eof, .span = span, .lexeme = "" },
+    };
+    var parsed = try parseProgram(std.testing.allocator, &tokens);
+    defer parsed.deinit(std.testing.allocator);
+    var found = false;
+    for (parsed.diagnostics.items) |diag| {
+        if (diag.code == .expected_dedent) found = true;
+    }
+    try std.testing.expect(found);
+}
