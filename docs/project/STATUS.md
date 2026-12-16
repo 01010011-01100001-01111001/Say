@@ -16,7 +16,9 @@ predictable execution semantics, and no AI dependency at runtime.
   Benchmarking and Beta Preparation (M8)
 - **Status:** In Progress — M7: CLI (PR #32), host operations +
   `say explain` (PR #33), hardening (PR #35), wire-API decision
-  (PR #36); wire implementation W1–W3 pending (issue #18). M8
+  (PR #36), wire W1 serve loop (PR #44); W2 operations implemented
+  on `feat/m7-wire-w2` (pending review/merge), W3 transcripts follow
+  (issue #18). M8
   slices merged: benchmark harness (PR #37), diagnostics catalogue
   (PR #38), CI parallelization (PR #39), compiler version `0.1.0`
   (PR #40). M6 completed (PR #34); M5 completed (PR #25/#26/#27);
@@ -86,7 +88,8 @@ M8 slices so far: benchmark harness (PR #37), diagnostics catalogue
 | M8 diagnostics catalogue + coverage tests | Hasan Mohamed | `feat/diagnostics-catalogue` | Completed — merged in PR #38 (issue #19) |
 | M8 CI parallelization (4 jobs + setup-zig action) | Hasan Mohamed | `feat/ci-parallel` | Completed — merged in PR #39 (issue #19) |
 | Compiler version `0.1.0` | Hasan Mohamed | `chore/version-0.1.0` | Completed — merged in PR #40 (issue #19) |
-| M7 wire W1 (serve loop + envelope + skeleton dispatch) | Hasan Mohamed | `feat/m7-wire` | In Progress — implemented, pending review/merge (issue #18) |
+| M7 wire W1 (serve loop + envelope + skeleton dispatch) | Hasan Mohamed | `feat/m7-wire` | Completed — merged in PR #44 (issue #18) |
+| M7 wire W2 (operations wired to `say.host`) | Hasan Mohamed | `feat/m7-wire-w2` | In Progress — implemented, pending review/merge (issue #18) |
 
 ## Pending Decisions
 
@@ -110,14 +113,16 @@ M8 slices so far: benchmark harness (PR #37), diagnostics catalogue
 
 ## Next Step
 
-Review wire slice W1 (`feat/m7-wire`: `say serve` loop, 4 MiB line
-framing with resync, envelope validation, dispatch skeleton;
-issue #18). Then W2 (operations wired to `say.host`) and W3
-(transcript tests), followed by M8 conformance gating and beta
-criteria. The fuzz-seed expansion merged in PR #43; the version
-bump (PR #40), CI parallelization (PR #39), diagnostics catalogue
-(PR #38), and benchmark harness (PR #37) are merged. BRANCH-01
-stays deferred per measurement.
+Review wire slice W2 (`feat/m7-wire-w2`: `validate`/`run`/
+`run_source`/`export`/`explain` wired to `say.host` with closed
+params, lowering-only limits, source diagnostics phases, and the
+W2 response-shape record in `wire-api-decision.md`; issue #18).
+Then W3 (piped golden transcript tests), followed by M8
+conformance gating and beta criteria. W1 merged in PR #44; the
+fuzz-seed expansion in PR #43; the version bump (PR #40), CI
+parallelization (PR #39), diagnostics catalogue (PR #38), and
+benchmark harness (PR #37) are merged. BRANCH-01 stays deferred
+per measurement.
 Continuous fuzzing runs via the project mutation runner
 (`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
 builtin fuzzer fails in its own harness (corrupted coverage file,
@@ -135,5 +140,6 @@ merged in PR #39, and the compiler version bump to `0.1.0` merged
 in PR #40 (`say --version` → `say 0.1.0`). Merged remote feature
 branches cleaned up (only `main` remains on the org remote).
 STATUS/ROADMAP/README synchronized with merges through PR #41.
-Fuzz-seed expansion merged in PR #43. Wire slice W1 implemented on
-`feat/m7-wire` (pending review/merge; issue #18).
+Fuzz-seed expansion merged in PR #43 and wire slice W1 merged in
+PR #44. Wire slice W2 implemented on `feat/m7-wire-w2` (pending
+review/merge; issue #18).

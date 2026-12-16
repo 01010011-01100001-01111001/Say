@@ -470,12 +470,12 @@ fn cmdExport(alloc: Allocator, io: std.Io, path: []const u8, parsed_args: Parsed
 fn cmdServe(alloc: Allocator, io: std.Io, ctx: CliContext, out_w: *std.Io.Writer) !u8 {
     if (ctx.stdin_bytes) |bytes| {
         var reader = std.Io.Reader.fixed(bytes);
-        return wire.serve(alloc, &reader, out_w);
+        return wire.serve(alloc, io, &reader, out_w);
     }
     const file = ctx.stdin_file orelse std.Io.File.stdin();
     var buf: [8192]u8 = undefined;
     var reader = file.reader(io, &buf);
-    return wire.serve(alloc, &reader.interface, out_w);
+    return wire.serve(alloc, io, &reader.interface, out_w);
 }
 
 fn cmdExplain(alloc: Allocator, io: std.Io, path: []const u8, parsed_args: ParsedArgs, err_w: *std.Io.Writer, out_w: *std.Io.Writer) !u8 {
@@ -872,12 +872,14 @@ test "cli run --json and validate --json emit envelopes" {
 
 test "cli serve answers wire requests until EOF" {
     var cap = try runCapture(&.{ "say", "serve" }, .{
-        .stdin_bytes = "{\"id\":\"r1\",\"version\":\"0.1\",\"op\":\"run\",\"params\":{}}\n",
+        .stdin_bytes = "{\"id\":\"r1\",\"version\":\"0.1\",\"op\":\"compile\",\"params\":{}}\n" ++
+            "{\"id\":\"r2\",\"version\":\"0.1\",\"op\":\"run_source\",\"params\":{\"source\":\"say 1\\n\"}}\n",
     });
     defer cap.deinit();
     try std.testing.expectEqual(@as(u8, 0), cap.code);
     try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "\"id\":\"r1\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "SAY-WIRE-003") != null);
+    try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "\"output\":\"1\\n\"") != null);
     try std.testing.expectEqual(@as(usize, 0), cap.err.writer.buffered().len);
 
     var bad = try runCapture(&.{ "say", "serve", "extra" }, .{ .stdin_bytes = "" });

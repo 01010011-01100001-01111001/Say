@@ -121,6 +121,39 @@ One JSON object per request line, flushed immediately:
   partial after a trap/limit). Streaming run output is out of scope
   for v1 (captured mode matches the interpreter envelope).
 
+### Response shapes as implemented (W2)
+
+Every response is one compact JSON object per line with `id` and
+`status` first. Authorization levels are implicit per operation.
+
+| Op | Success fields (after `id`,`status`) | Failure/N/A |
+|---|---|---|
+| `validate` | none (`{"id":…,"status":"ok"}`) | `diagnostics` array (phase `validate`) |
+| `run` | `output`, `usage` (plus `error`/`limit_kind` on run outcomes) | same `diagnostics` envelope |
+| `run_source` | same as `run` | source `diagnostics` with `output:""` and zero usage |
+| `export` | `document` (canonical Agent IR object) | source `diagnostics` |
+| `explain` | report fields flattened: `instructions_before`, `instructions_after`, `pass_time_ns`, `records` | source `diagnostics` |
+| `compile` | — | always `SAY-WIRE-003` |
+
+- **Diagnostic phases:** document validation uses `validate`;
+  source operations use `lex`, `parse`, and `check` in pipeline
+  order. Each diagnostic is `{code, phase, severity, message, span}`.
+- **Document diagnostics and spans:** an embedded `params.document`
+  is re-serialized compactly before validation, so §8 diagnostic
+  spans are positions in that compact serialization; validation
+  limits (§10) still apply to it.
+- **Limits:** omitted or `null` limit fields keep the server maximum
+  (`eval.default_limits`); a numeric value above it is `SAY-WIRE-001`
+  (never clamped); non-integer/negative values are also `001`.
+- **`run_source.optimized`:** `false` is accepted as a no-op; `true`
+  is rejected with `SAY-WIRE-001` (not silently ignored); a non-boolean
+  is `001`.
+- **Params validation:** unknown fields, wrong types, missing
+  required fields, invalid `program_id` (must match the §5 id
+  pattern; default `"say-program"`), and empty `source_id` are
+  `SAY-WIRE-001`. `compile` is checked after envelope parsing and
+  returns `SAY-WIRE-003` regardless of its params content.
+
 ## Bounds (server-side, all enforced before execution)
 
 | Bound | Value | Basis |
