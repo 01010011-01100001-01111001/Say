@@ -100,11 +100,12 @@ M1–M5 are complete; M6 (`DCE-01`) is in progress on `feat/m6-dce-01`.
 
 ## Next Step
 
-Review and merge the version bump (`chore/version-0.1.0`: compiler
-version `0.0.0` → `0.1.0` aligned with the `0.1` Agent IR/wire
-format line; issue #19). CI parallelization, the diagnostics
-catalogue, and the benchmark harness merged in PR #39/#38/#37.
-The wire-API implementation
+Expand the mutation fuzz seeds (source + Agent IR corpora, longer
+bounded runs; issue #19/#20). The version bump (PR #40), CI
+parallelization (PR #39), diagnostics catalogue (PR #38), and
+benchmark harness (PR #37) are merged; merged feature branches
+were cleaned up on the remote (only `main` remains). The wire-API
+implementation
 (W1–W3, issue #18) is expected as small spec-compliant PR(s) from
 latest `main` per the PR #5 closure note. BRANCH-01 stays deferred
 per measurement.
@@ -121,5 +122,6 @@ merged in PR #33, and BRANCH-01 deferred by measurement with M6
 closed in PR #34. M7 hardening merged in PR #35 and the wire-API
 decision merged in PR #36, the benchmark harness merged in PR #37,
 the diagnostics catalogue merged in PR #38, and CI parallelization
-merged in PR #39. Compiler version bump to `0.1.0` implemented on
-`chore/version-0.1.0` (pending review/merge; issue #19).
+merged in PR #39, and the compiler version bump to `0.1.0` merged
+in PR #40 (`say --version` → `say 0.1.0`). Merged remote feature
+branches cleaned up (only `main` remains on the org remote).
