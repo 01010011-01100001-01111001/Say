@@ -110,8 +110,8 @@ current snapshot.
 - **Acceptance criteria:** Zero semantic differences on differential corpus;
   each accepted transform shows measured benefit within the G5 budget.
 - **Current status:** **In Progress (gate closed)** — G5 closed in
-  PR #29; optimizer skeleton + TFOLD-01 merged in PR #30; DCE-01
-  implemented on `feat/m6-dce-01` (pending review/merge; issue #17).
+  PR #29; TFOLD-01 merged in PR #30 and DCE-01 merged in PR #31;
+  BRANCH-01 deferred per G5 measurements (issue #17).
 
 ## M7 — Agent Tooling and Sandboxed Execution
 
@@ -128,7 +128,10 @@ current snapshot.
 - **Acceptance criteria:** CLI golden tests pass; agents can validate, run
   bounded programs, and receive machine-readable diagnostics/reports;
   untrusted documents cannot escape declared limits or I/O mediation.
-- **Current status:** Not Started.
+- **Current status:** **In Progress** — CLI first slice implemented on
+  `feat/m7-cli` (run/check/build/export/validate with exit codes;
+  pending review/merge; issue #18). Host bindings/permissions
+  hardening follows.
 
 ## M8 — Testing, Benchmarking and Beta Preparation
 
