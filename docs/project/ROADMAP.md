@@ -131,8 +131,8 @@ current snapshot.
   untrusted documents cannot escape declared limits or I/O mediation.
 - **Current status:** **In Progress** — CLI merged (PR #32), host
   operations + `say explain` merged (PR #33), hardening merged
-  (PR #35); wire-API decision drafted on `docs/wire-api` (pending
-  review/merge; issue #18).
+  (PR #35), wire-API decision merged (PR #36); W1–W3 implementation
+  follows (issue #18).
 
 ## M8 — Testing, Benchmarking and Beta Preparation
 
@@ -148,9 +148,10 @@ current snapshot.
   methodology reproducible from the repo; no performance claim without a
   named baseline and workload.
 - **Current status:** **In Progress** — benchmark harness merged
-  (PR #37, `docs/benchmarking.md`); diagnostics catalogue drafted on
-  `feat/diagnostics-catalogue` (pending review/merge; issue #19).
-  Conformance gating and beta criteria follow.
+  (PR #37, `docs/benchmarking.md`), diagnostics catalogue merged
+  (PR #38), CI parallelization merged (PR #39), compiler version
+  `0.1.0` merged (PR #40; issue #19). Fuzz-seed expansion,
+  conformance gating, and beta criteria follow.
 
 ## Dependency summary
 
