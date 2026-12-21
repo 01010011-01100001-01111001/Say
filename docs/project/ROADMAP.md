@@ -155,10 +155,14 @@ current snapshot.
   `0.1.0` (PR #40), fuzz-seed expansion (PR #43), conformance gate with
   full optimizer differential CI plus beta criteria report, release
   checklist, and versioning policy (PR #48). Issue #19 closed. M7
-  completed (PR #46/#47). Continuous fuzzing uses the project mutation
-  runner (`zig build fuzz`) in CI while the Zig 0.17.1 builtin fuzzer
-  issue (#20) tracks upstream. All planned milestones M0–M8 complete;
-  v0.1 prototype core is beta-ready.
+  completed (PR #46/#47). Two fuzzing gates run in CI: the project
+  mutation runner (`zig build fuzz -- 100000`) and the Zig builtin
+  coverage-guided fuzzer in ReleaseSafe mode
+  (`zig build -Doptimize=ReleaseSafe --fuzz=5000 test`) over
+  lexer/parser/checker/Agent IR targets; issue #20 closes with this
+  gate (the Zig 0.17.1 Debug coverage-file bug is avoided by the
+  documented ReleaseSafe invocation). All planned milestones M0–M8
+  complete; v0.1 prototype core is beta-ready.
 
 ## Dependency summary
 

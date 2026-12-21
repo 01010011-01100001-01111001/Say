@@ -20,7 +20,8 @@ predictable execution semantics, and no AI dependency at runtime.
   report (`docs/benchmarking.md`), diagnostics catalogue frozen for
   `0.1`, CI parallelization, compiler version `0.1.0`, fuzz-seed
   expansion, the `zig build conformance` gate with full optimizer
-  differential CI, beta criteria report, release checklist, and
+  differential CI, coverage-guided builtin fuzz in ReleaseSafe CI
+  (issue #20 fix), beta criteria report, release checklist, and
   versioning/documentation policy. M7 version governance remains:
   Agent IR `0.1` (criteria not all met; recorded in
   `gates-decision-record.md`). M6 completed (PR #34); M5 completed
@@ -64,7 +65,9 @@ complete** (issue #18); version governance remains Agent IR `0.1`
 **M8 is complete** (issue #19): benchmark harness (PR #37),
 diagnostics catalogue (PR #38), parallel CI (PR #39), compiler version
 `0.1.0` (PR #40), fuzz-seed expansion (PR #43), conformance gate and
-beta preparation reports (PR #48). The M8 beta criteria report
+beta preparation reports (PR #48), and the issue #20 builtin-fuzz CI
+gate (ReleaseSafe, lexer/parser/checker/Agent IR targets). The M8 beta
+criteria report
 (`docs/project/BETA-CRITERIA.md`) is PASS; `VERSIONING.md`,
 `RELEASE-CHECKLIST.md`, and the frozen diagnostics catalogue are in
 place. All planned milestones M0–M8 are done.
@@ -104,7 +107,8 @@ place. All planned milestones M0–M8 are done.
 | M7 wire W3 (piped golden transcripts through the real binary) | Hasan Mohamed | `feat/m7-wire-w3` | Completed — merged in PR #46 (issue #18 closed) |
 | M7 close-out (version governance + STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m7-close-out` | Completed — merged in PR #47 (issue #18 closed) |
 | M8 conformance gating + beta criteria/release checklist | Hasan Mohamed | `feat/m8-conformance-beta-gate` | Completed — merged in PR #48 (issue #19) |
-| M8 close-out (beta report status + final STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m8-close-out` | In Progress — implemented, pending review/merge (closes issue #19) |
+| M8 close-out (beta report status + final STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m8-close-out` | Completed — merged in PR #49 (issue #19 closed) |
+| Issue #20 builtin fuzz (test-module optimize propagation, checker/JSON fuzz targets, CI gate, docs) | Hasan Mohamed | `fix/builtin-fuzz` | In Progress — implemented, pending review/merge (closes issue #20) |
 
 ## Pending Decisions
 
@@ -124,24 +128,27 @@ place. All planned milestones M0–M8 are done.
 
 - **No blocker.** M0–M8 are complete and the v0.1 prototype core is
   beta-ready. BRANCH-01 stays deferred by measurement (documented in
-  the G5 record). Continuous exploratory fuzzing uses the project
-  mutation runner in CI; issue #20 tracks the upstream Zig 0.17.1
-  builtin-fuzzer fix only.
+  the G5 record). Both fuzzing gates are active in CI: the project
+  mutation runner (100k iterations) and the Zig builtin coverage-guided
+  fuzzer in ReleaseSafe mode (`zig build -Doptimize=ReleaseSafe
+  --fuzz=5000 test`). The Zig 0.17.1 Debug-mode coverage-file bug is
+  avoided by the documented ReleaseSafe invocation; issue #20 closes
+  with the builtin-fuzz fix.
 
 ## Next Step
 
-Review/merge the M8 close-out (`docs/m8-close-out`: beta report marked
-PASS after CI, M8 marked complete, STATUS/ROADMAP/README synced;
-closes issue #19). Then execute
+Review/merge `fix/builtin-fuzz` (closes issue #20): build.zig test
+modules now propagate `optimize`; lexer/parser/checker/Agent IR
+`std.testing.fuzz` targets run in CI via
+`zig build -Doptimize=ReleaseSafe --fuzz=5000 test`; README documents
+why ReleaseSafe is required for the Zig 0.17.1 harness. Then execute
 `docs/project/RELEASE-CHECKLIST.md` for a beta tag/release when
 desired; future language features need new proposals/milestones.
-M7 close-out (#47) and M8 conformance/beta preparation (#48) merged;
-M8 slices PR #37/#38/#39/#40/#43 and M7 slices PR #32/#33/#35/#36/
-#44/#45/#46 are merged. BRANCH-01 stays deferred per measurement.
-Continuous fuzzing runs via the project mutation runner
-(`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
-builtin fuzzer fails in its own harness (corrupted coverage file,
-reproduced on a minimal single-file project).
+M8 close-out (#49), M8 conformance/beta preparation (#48), and M7
+close-out (#47) merged; M8 slices PR #37/#38/#39/#40/#43 and M7 slices
+PR #32/#33/#35/#36/#44/#45/#46 are merged. BRANCH-01 stays deferred
+per measurement. Both fuzzing gates run in CI (mutation runner 100k;
+builtin ReleaseSafe 5k); no open blocker remains.
 
 ## Last Updated
 
@@ -163,9 +170,13 @@ transcripts through the real binary via `zig build wire-transcripts`
 and `zig build test`). **M7 complete** (issue #18 closed); version
 governance recorded in `gates-decision-record.md` (remains `0.1`).
 STATUS/ROADMAP/README and `wire-api-decision.md` synchronized with
-M7 close-out state. PR #47 (M7 close-out) and PR #48 (M8 conformance
+M7 close-out state. PR #47 (M7 close-out), PR #48 (M8 conformance
 gate + beta criteria report, benchmark report, release checklist,
-versioning policy) merged; issue #18 closed and issue #19 closed by
-M8 close-out. All planned milestones M0–M8 complete; v0.1 prototype
-core is beta-ready, with release tagging to follow
-`docs/project/RELEASE-CHECKLIST.md`.
+versioning policy) and PR #49 (M8 close-out) merged; issue #18 and
+issue #19 closed. All planned milestones M0–M8 complete; v0.1
+prototype core is beta-ready, with release tagging to follow
+`docs/project/RELEASE-CHECKLIST.md`. Issue #20 fix implemented on
+`fix/builtin-fuzz`: test-module optimize propagation, checker and
+Agent IR JSON/validator builtin fuzz targets, `fuzz-builtin` CI job
+(`zig build -Doptimize=ReleaseSafe --fuzz=5000 test`), and README
+reproduction/ReleaseSafe documentation; pending review/merge.

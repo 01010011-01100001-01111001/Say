@@ -28,6 +28,7 @@ the evidence linked in the release PR or tag notes.
 - [ ] `zig build`
 - [ ] `zig build conformance`
 - [ ] `zig build fuzz -Doptimize=ReleaseSafe -- 100000`
+- [ ] `zig build -Doptimize=ReleaseSafe --fuzz=5000 test` (Zig builtin fuzzer; ReleaseSafe avoids the Zig 0.17.1 Debug coverage-file bug)
 - [ ] `zig build native-diff` (full Debug interpreter-vs-native corpus)
 - [ ] `zig build native-diff -- --optimize release-fast --smoke`
 - [ ] `zig build native-diff -- --optimized --smoke`

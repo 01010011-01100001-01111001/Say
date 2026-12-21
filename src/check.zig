@@ -1115,6 +1115,41 @@ test "forward and mutual references between functions are allowed" {
     defer unit.deinit();
 }
 
+test "fuzz checker never crashes on arbitrary or mutated input" {
+    return std.testing.fuzz({}, testOneCheckInput, .{});
+}
+
+fn testOneCheckInput(_: void, smith: *std.testing.Smith) !void {
+    @disableInstrumentation();
+    var buf: [256]u8 = undefined;
+    const len = smith.sliceWeightedBytes(&buf, &.{
+        .rangeAtMost(u8, 0x00, 0xff, 1),
+        .rangeAtMost(u8, 'a', 'z', 3),
+        .value(u8, '\n', 4),
+        .value(u8, '\t', 2),
+        .value(u8, ' ', 3),
+        .value(u8, '"', 2),
+        .value(u8, ':', 2),
+        .value(u8, '.', 1),
+        .value(u8, '+', 1),
+        .value(u8, '-', 1),
+        .value(u8, '=', 1),
+        .value(u8, '(', 1),
+        .value(u8, ')', 1),
+    });
+    const input = buf[0..len];
+    var lexed = try source.lex(std.testing.allocator, input);
+    defer lexed.deinit(std.testing.allocator);
+    var parsed = try syntax.parseProgram(std.testing.allocator, lexed.tokens.items);
+    defer parsed.deinit(std.testing.allocator);
+    var checked = try checkProgram(std.testing.allocator, &parsed.program);
+    defer checked.deinit(std.testing.allocator);
+    // Invariant (overview §5): diagnostics => no Typed HIR.
+    if (checked.diagnostics.items.len > 0) {
+        try std.testing.expect(checked.hir == null);
+    }
+}
+
 test "seeded mutations of §13 sources never crash the checker" {
     const seeds = [_][]const u8{ hello_src, loop_src, cond_src, fib_src, while_src, input_src };
     const alphabet = "abcxyz01_ \t\n\r\"#:\\u{}+-(),";

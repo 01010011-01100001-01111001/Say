@@ -115,10 +115,16 @@ zig build test       # unit + integration tests (incl. normative fixture suites)
 zig build conformance  # full conformance gate (tests + wire transcripts)
 zig build wire-transcripts  # piped golden transcripts through the real `say serve`
 zig build fuzz -- 20000   # mutation fuzz runner (seeded; CI runs this bounded)
+zig build -Doptimize=ReleaseSafe --fuzz=5000 test  # Zig builtin fuzzer (lexer/parser/checker/Agent IR)
 zig build native-diff     # interpreter-vs-native differential corpus (Debug)
 zig build native-diff -- --optimize release-fast --smoke
 zig fmt --check .    # formatting gate
 ```
+
+The Zig 0.17.1 builtin fuzzer requires `ReleaseSafe` for its coverage
+harness; `Debug` hits the upstream `pcs_len was zero` coverage-file
+error. The project mutation runner (`zig build fuzz -- <iterations>`)
+remains the wider deterministic gate.
 
 Toolchain: Zig **0.17.1** pinned in `mise.toml` / `build.zig.zon`.
 See `AGENTS.md` for the collaboration protocol; the single source of

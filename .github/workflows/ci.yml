@@ -52,6 +52,22 @@ jobs:
       - name: Run mutation fuzz (bounded)
         run: zig build fuzz -Doptimize=ReleaseSafe -- 100000
 
+  fuzz-builtin:
+    name: Builtin fuzz (ReleaseSafe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Zig 0.17.1
+        uses: ./.github/actions/setup-zig
+
+      - name: Run builtin fuzzer (bounded, ReleaseSafe)
+        run: zig build -Doptimize=ReleaseSafe --fuzz=5000 test
+
   differential-debug:
     name: Differential corpus (Debug)
     runs-on: ubuntu-latest
