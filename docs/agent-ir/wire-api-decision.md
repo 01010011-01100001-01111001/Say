@@ -179,13 +179,27 @@ per-request; the server never guesses.
 
 1. **W1 — serve loop + envelope:** line reader with the byte cap and
    resynchronization, envelope/field validation, dispatch skeleton
-   returning `unsupported_operation` for unimplemented ops.
+   returning `unsupported_operation` for unimplemented ops. — merged in
+   PR #44.
 2. **W2 — operations:** `validate`, `run`, `run_source`, `export`,
    `explain` wired to `say.host` with the `SAY-WIRE-*` catalogue
-   finalized in code; `compile` returns `SAY-WIRE-003`.
+   finalized in code; `compile` returns `SAY-WIRE-003`. — merged in
+   PR #45; response shapes recorded above.
 3. **W3 — transcript tests:** piped stdin/stdout golden transcripts
    (ok, diagnostics, trap, limit, malformed line recovery, oversized
    line resync, EOF exit) through the real binary.
+
+### Transcript fixtures (W3)
+
+Golden transcripts live in `tests/transcripts/serve/` as paired `.in`
+(request stream) and `.out` (exact expected stdout lines). The runner
+`tests/serve_transcripts.zig` spawns the built `say` binary, pipes each
+`.in` stream into `say serve`, closes stdin to signal EOF, and asserts
+exit code 0, empty stderr, and byte-identical stdout. The oversized-line
+case generates its >4 MiB input at runtime instead of committing a large
+fixture. The runner is available as `zig build wire-transcripts` and is
+part of `zig build test`; it receives the real executable path from the
+build graph.
 
 ## Closure checklist
 
@@ -197,6 +211,8 @@ per-request; the server never guesses.
 - [x] Error catalogue shape (`SAY-WIRE-001…004`) decided.
 - [x] Trust model recorded (local subprocess = operator; no auth in
   v1; network exposure needs its own gate).
+- [x] W3 piped golden transcripts through the real binary (`zig build
+  wire-transcripts`, also in `zig build test`).
 
 On merge, design §8.2's "wire bindings not defined yet" sentence and
 the gates record's G3 deferral note should be amended to point here

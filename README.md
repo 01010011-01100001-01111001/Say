@@ -47,7 +47,8 @@ decoding, semantic validator/import, canonical exporter, `SAY-VAL-*`),
 `icir.zig` (HIR→ICIR lowering and the §6 structural verifier,
 `SAY-ICE-*`), `native.zig` (Zig emitter + sandboxed build/run),
 `optimize.zig` (TFOLD-01/DCE-01 + reports), `host.zig` (G3 host
-operations with permission levels), `cli.zig` (the `say` executable).
+operations with permission levels), `wire.zig` (JSON Lines `say serve`
+wire protocol), `cli.zig` (the `say` executable).
 
 ## Library usage
 
@@ -93,6 +94,7 @@ say check <file>                                          # lex/parse/check diag
 say build <file> [-o <output>] [--optimized] [--mode <mode>]
 say export <file> [-o <output>]                           # source -> canonical Agent IR
 say validate <file>                                       # Agent IR document -> diagnostics or ok
+say serve                                                 # JSON Lines wire protocol over stdio
 say --help / --version
 ```
 
@@ -107,6 +109,7 @@ optimizer (TFOLD-01 + DCE-01) on the native build path.
 ```sh
 zig build            # build the say executable
 zig build test       # unit + integration tests (incl. normative fixture suites)
+zig build wire-transcripts  # piped golden transcripts through the real `say serve`
 zig build fuzz -- 20000   # mutation fuzz runner (seeded; CI runs this bounded)
 zig build native-diff     # interpreter-vs-native differential corpus (Debug)
 zig build native-diff -- --optimize release-fast --smoke

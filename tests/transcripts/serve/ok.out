@@ -1,0 +1,4 @@
+{"id":"v1","status":"ok"}
+{"id":"r1","status":"ok","output":"Hello, World!\n","usage":{"steps":2,"input_bytes":0,"text_bytes":0,"output_bytes":14,"max_call_depth":0}}
+{"id":"s1","status":"ok","output":"hi\n","usage":{"steps":2,"input_bytes":0,"text_bytes":0,"output_bytes":3,"max_call_depth":0}}
+{"id":"e1","status":"ok","document":{"entry":[{"id":"op-000001","kind":"say","span":{"byte_end":5,"byte_offset":0,"column":1,"end_column":6,"end_line":1,"line":1,"source_id":"main.say"},"value":{"id":"op-000002","kind":"integer_literal","result_type":"integer","span":{"byte_end":5,"byte_offset":4,"column":5,"end_column":6,"end_line":1,"line":1,"source_id":"main.say"},"value":"1"}}],"format":"say-agent-ir","functions":[],"program_id":"calc","source_id":"main.say","version":"0.1"}}

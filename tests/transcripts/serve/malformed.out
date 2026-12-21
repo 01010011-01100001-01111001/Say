@@ -1,0 +1,2 @@
+{"id":null,"status":"error","error":{"code":"SAY-WIRE-001","message":"malformed JSON request"}}
+{"id":"after","status":"error","error":{"code":"SAY-WIRE-003","message":"operation not supported by this server version"}}

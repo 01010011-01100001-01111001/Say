@@ -1,0 +1,2 @@
+{"id":"d1","status":"diagnostics","diagnostics":[{"code":"SAY-VAL-006","phase":"validate","severity":"error","message":"missing required field","span":{"line":1,"column":1,"end_line":1,"end_column":3,"byte_offset":0,"byte_end":2}}]}
+{"id":"d2","status":"diagnostics","diagnostics":[{"code":"SAY-SEM-005","phase":"check","severity":"error","message":"use of undeclared variable","span":{"line":1,"column":5,"end_line":1,"end_column":12,"byte_offset":4,"byte_end":11}}],"output":"","usage":{"steps":0,"input_bytes":0,"text_bytes":0,"output_bytes":0,"max_call_depth":0}}
