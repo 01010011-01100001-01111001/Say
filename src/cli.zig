@@ -660,7 +660,8 @@ pub fn main(init: std.process.Init) !u8 {
 
     var argv: std.ArrayList([]const u8) = .empty;
     defer argv.deinit(alloc);
-    var args_iter = init.minimal.args.iterate();
+    var args_iter = try init.minimal.args.iterateAllocator(alloc);
+    defer args_iter.deinit();
     while (args_iter.next()) |arg| try argv.append(alloc, arg);
 
     var out_buf: [4096]u8 = undefined;

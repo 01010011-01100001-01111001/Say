@@ -150,7 +150,8 @@ pub fn main(init: std.process.Init) !u8 {
     const alloc = init.gpa;
     const io = init.io;
 
-    var args = init.minimal.args.iterate();
+    var args = try init.minimal.args.iterateAllocator(alloc);
+    defer args.deinit();
     _ = args.next();
     const exe_path = args.next() orelse {
         std.debug.print("usage: say-serve-transcripts <path-to-say>\n", .{});

@@ -36,6 +36,46 @@ jobs:
       - name: Run conformance suite
         run: zig build conformance
 
+  packaging:
+    name: Installers and packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Zig 0.17.1
+        uses: ./.github/actions/setup-zig
+
+      - name: Install packaging tools
+        run: sudo apt-get update && sudo apt-get install -y rpm nsis zstd unzip
+
+      - name: Build installers and packages (all targets)
+        run: python3 scripts/build-installers.py --dist dist --tag v0.1.0-beta
+
+      - name: Verify packages and installers
+        run: |
+          set -e
+          tar -xzf dist/say-0.1.0-beta-linux-x86_64.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/say-0.1.0-beta-linux-x86_64/install.sh" --prefix "$RUNNER_TEMP/say-prefix"
+          "$RUNNER_TEMP/say-prefix/bin/say" --version
+          dpkg-deb -I dist/say_0.1.0~beta_amd64.deb
+          dpkg-deb -I dist/say_0.1.0~beta_arm64.deb
+          rpm -qip dist/say-0.1.0-1.beta.x86_64.rpm
+          rpm -qip dist/say-0.1.0-1.beta.aarch64.rpm
+          tar --zstd -tf dist/say-0.1.0beta-1-x86_64.pkg.tar.zst >/dev/null
+          tar --zstd -tf dist/say-0.1.0beta-1-aarch64.pkg.tar.zst >/dev/null
+          tar -tzf dist/say-0.1.0_beta-r0-x86_64.apk >/dev/null
+          tar -tzf dist/say-0.1.0_beta-r0-aarch64.apk >/dev/null
+          unzip -l dist/say-0.1.0-beta-windows-x86_64.zip >/dev/null
+          unzip -l dist/say-0.1.0-beta-windows-aarch64.zip >/dev/null
+          test -f dist/say-0.1.0-beta-windows-x86_64-setup.exe
+          test -f dist/say-0.1.0-beta-windows-aarch64-setup.exe
+          test -x dist/say-install-0.1.0-beta.sh
+          (cd dist && sha256sum -c SHA256SUMS)
+
   fuzz:
     name: Mutation fuzz
     runs-on: ubuntu-latest
