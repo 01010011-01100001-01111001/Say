@@ -1,0 +1,29 @@
+---
+import { docHref, navGroups } from '../data/nav';
+
+interface Props {
+  currentSlug?: string;
+}
+
+const { currentSlug } = Astro.props;
+---
+
+<nav class="docs-nav" aria-label="Documentation">
+  {navGroups.map((group) => (
+    <div class="nav-group">
+      <p class="nav-group-label">{group.label}</p>
+      <ul>
+        {group.items.map((item) => (
+          <li>
+            <a
+              href={docHref(item.slug)}
+              aria-current={currentSlug === item.slug ? 'page' : undefined}
+            >
+              {item.title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))}
+</nav>

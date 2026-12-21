@@ -1,0 +1,24 @@
+---
+import { base } from '../data/nav';
+
+interface Props {
+  variant?: 'lockup' | 'mark';
+  class?: string;
+  alt?: string;
+}
+
+const { variant = 'lockup', class: className = '', alt = 'SAY' } = Astro.props;
+const src = variant === 'mark' ? `${base}brand/say-mark.png` : `${base}brand/say-logo.png`;
+const width = variant === 'mark' ? 512 : 864;
+const height = variant === 'mark' ? 512 : 559;
+---
+
+<img
+  src={src}
+  alt={alt}
+  width={width}
+  height={height}
+  class={className}
+  loading="eager"
+  decoding="async"
+/>

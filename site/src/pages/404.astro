@@ -1,0 +1,20 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import { base, docHref } from '../data/nav';
+---
+
+<BaseLayout title="Page not found · SAY" description="The requested SAY documentation page was not found.">
+  <SiteHeader />
+  <main id="main" class="not-found container">
+    <p class="not-found-code">404</p>
+    <h1>That page is outside the grammar.</h1>
+    <p>The documentation path does not exist. Start from the docs index or the language specification.</p>
+    <div class="hero-actions">
+      <a class="button button-primary" href={`${base}docs/`}>Browse documentation</a>
+      <a class="button button-secondary" href={docHref('language/core-v0.1')}>Core language spec</a>
+    </div>
+  </main>
+  <SiteFooter />
+</BaseLayout>

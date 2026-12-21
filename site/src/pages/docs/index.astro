@@ -1,0 +1,45 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import { docHref, navGroups } from '../../data/nav';
+---
+
+<BaseLayout
+  title="Documentation · SAY"
+  description="SAY documentation: language specification, compiler architecture, Agent IR, wire protocol, diagnostics, benchmarks, and release policy."
+>
+  <SiteHeader />
+
+  <main id="main" class="docs-index-page">
+    <div class="container">
+      <div class="docs-index-head">
+        <h1>Documentation</h1>
+        <p>Specifications, architecture decisions, Agent IR contracts, and release notes for SAY v0.1.</p>
+      </div>
+
+      <div class="docs-index-grid">
+        {navGroups.map((group) => {
+          const id = group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          return (
+            <section class="docs-index-card" id={id}>
+              <h2>{group.label}</h2>
+              <ul>
+                {group.items.map((item) => (
+                  <li>
+                    <a href={docHref(item.slug)}>
+                      <strong>{item.title}</strong>
+                      <span>{item.description}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  </main>
+
+  <SiteFooter />
+</BaseLayout>

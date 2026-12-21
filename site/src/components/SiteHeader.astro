@@ -1,0 +1,55 @@
+---
+import Logo from './Logo.astro';
+import SearchDialog from './SearchDialog.astro';
+import { base, docHref, releaseUrl, repoUrl } from '../data/nav';
+---
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href={base} aria-label="SAY home">
+      <Logo class="brand-logo" />
+    </a>
+
+    <nav class="desktop-nav" aria-label="Primary">
+      <a href={`${base}docs/`}>Docs</a>
+      <a href={docHref('language/core-v0.1')}>Language</a>
+      <a href={docHref('agent-ir/design-v0.1')}>Agent IR</a>
+      <a href={releaseUrl} target="_blank" rel="noreferrer">Release</a>
+      <a class="nav-github" href={repoUrl} target="_blank" rel="noreferrer" aria-label="SAY on GitHub">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 0 0-.9-2.6c3-.3 6.2-1.5 6.2-6.7A5.2 5.2 0 0 0 20 5.2 4.9 4.9 0 0 0 19.9 1S18.7.6 16 2.5a12.3 12.3 0 0 0-6.4 0C6.9.6 5.7 1 5.7 1A4.9 4.9 0 0 0 5.6 5.2 5.2 5.2 0 0 0 4 9.8c0 5.2 3.2 6.4 6.2 6.7a3.4 3.4 0 0 0-.9 2.6V22"></path>
+        </svg>
+        <span>GitHub</span>
+      </a>
+    </nav>
+
+    <div class="header-actions">
+      <button type="button" class="search-trigger" data-search-open aria-label="Search documentation">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.5-3.5"></path>
+        </svg>
+        <span class="search-trigger-label">Search</span>
+        <kbd>/</kbd>
+      </button>
+
+      <details class="mobile-menu">
+        <summary aria-label="Open navigation menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+        </summary>
+        <nav class="mobile-nav" aria-label="Mobile primary">
+          <a href={`${base}docs/`}>Docs</a>
+          <a href={docHref('language/core-v0.1')}>Language</a>
+          <a href={docHref('agent-ir/design-v0.1')}>Agent IR</a>
+          <a href={docHref('packaging')}>Install</a>
+          <a href={releaseUrl} target="_blank" rel="noreferrer">Release</a>
+          <a href={repoUrl} target="_blank" rel="noreferrer">GitHub</a>
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<SearchDialog />

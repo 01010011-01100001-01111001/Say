@@ -1,0 +1,153 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import DocsNav from '../components/DocsNav.astro';
+import { docHref, findDoc, flatDocs, repoUrl } from '../data/nav';
+
+interface Heading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+interface Props {
+  title: string;
+  description?: string;
+  slug: string;
+  headings: Heading[];
+}
+
+const { title, description, slug, headings } = Astro.props;
+const current = findDoc(slug);
+const currentIndex = flatDocs.findIndex((doc) => doc.slug === slug);
+const prev = currentIndex > 0 ? flatDocs[currentIndex - 1] : null;
+const next =
+  currentIndex >= 0 && currentIndex < flatDocs.length - 1 ? flatDocs[currentIndex + 1] : null;
+const toc = headings.filter((heading) => heading.depth >= 2 && heading.depth <= 4);
+const editUrl = `${repoUrl}/blob/main/docs/${slug}.md`;
+---
+
+<BaseLayout title={`${title} · SAY Docs`} description={description ?? current?.description}>
+  <SiteHeader />
+  <div class="docs-shell container-wide">
+    <aside class="docs-sidebar">
+      <DocsNav currentSlug={slug} />
+    </aside>
+
+    <div class="docs-content-wrap">
+      <details class="mobile-docs-nav">
+        <summary>Browse documentation</summary>
+        <DocsNav currentSlug={slug} />
+      </details>
+
+      <div class="docs-grid">
+        <article class="prose" id="main">
+          <div class="doc-topline">
+            <span>{current?.group ?? 'Documentation'}</span>
+            <a href={editUrl} target="_blank" rel="noreferrer">
+              Edit on GitHub
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 17 17 7"></path>
+                <path d="M7 7h10v10"></path>
+              </svg>
+            </a>
+          </div>
+
+          <slot />
+
+          <nav class="doc-pager" aria-label="Previous and next pages">
+            {prev ? (
+              <a class="pager-link prev" href={docHref(prev.slug)}>
+                <span>Previous</span>
+                <strong>{prev.title}</strong>
+              </a>
+            ) : (
+              <span></span>
+            )}
+            {next ? (
+              <a class="pager-link next" href={docHref(next.slug)}>
+                <span>Next</span>
+                <strong>{next.title}</strong>
+              </a>
+            ) : (
+              <span></span>
+            )}
+          </nav>
+        </article>
+
+        {toc.length > 0 && (
+          <aside class="docs-toc" aria-label="On this page">
+            <p class="toc-title">On this page</p>
+            <ul>
+              {toc.map((heading) => (
+                <li class:list={[`toc-depth-${heading.depth}`]}>
+                  <a href={`#${heading.slug}`}>{heading.text}</a>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
+      </div>
+    </div>
+  </div>
+  <SiteFooter />
+
+  <script>
+    document.querySelectorAll('.prose pre').forEach((pre) => {
+      if (pre.parentElement?.classList.contains('code-frame')) return;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'code-frame';
+      pre.parentNode?.insertBefore(wrapper, pre);
+      wrapper.appendChild(pre);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'copy-button';
+      button.textContent = 'Copy';
+      button.setAttribute('aria-label', 'Copy code');
+      button.addEventListener('click', async () => {
+        const code = pre.querySelector('code')?.innerText ?? pre.textContent ?? '';
+        try {
+          await navigator.clipboard.writeText(code);
+          button.textContent = 'Copied';
+          window.setTimeout(() => {
+            button.textContent = 'Copy';
+          }, 1600);
+        } catch {
+          button.textContent = 'Select';
+        }
+      });
+      wrapper.appendChild(button);
+    });
+
+    document.querySelectorAll('.prose table').forEach((table) => {
+      if (table.parentElement?.classList.contains('table-scroll')) return;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'table-scroll';
+      table.parentNode?.insertBefore(wrapper, table);
+      wrapper.appendChild(table);
+    });
+
+    const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.docs-toc a'));
+    if (tocLinks.length > 0 && 'IntersectionObserver' in window) {
+      const map = new Map<Element, HTMLAnchorElement>();
+      for (const link of tocLinks) {
+        const id = decodeURIComponent(link.hash.slice(1));
+        const heading = document.getElementById(id);
+        if (heading) map.set(heading, link);
+      }
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            tocLinks.forEach((link) => link.classList.remove('is-active'));
+            map.get(entry.target)?.classList.add('is-active');
+          }
+        },
+        { rootMargin: '-10% 0px -75% 0px', threshold: 0 },
+      );
+      map.forEach((_, heading) => observer.observe(heading));
+    }
+  </script>
+</BaseLayout>

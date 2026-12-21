@@ -1,0 +1,348 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import Logo from '../components/Logo.astro';
+import { base, docHref, navGroups, releaseUrl, repoUrl } from '../data/nav';
+
+const features = [
+  {
+    title: 'Checked arithmetic by default',
+    body: 'Overflow, division by zero, and signed-64-bit edges trap with exact runtime kinds and source spans.',
+    icon: '<path d="M12 3 4 6v6c0 5 3.4 7.8 8 9 4.6-1.2 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
+  },
+  {
+    title: 'Exact logical accounting',
+    body: 'Steps, call depth, input, text, and output bytes are counted deterministically across interpreter and native builds.',
+    icon: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-4 3 3 5-6"/>',
+  },
+  {
+    title: 'Structural verification',
+    body: 'ICIR invariants, types, effects, block targets, and spans are verified before every backend pass.',
+    icon: '<path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h5M8 17h7"/>',
+  },
+  {
+    title: 'Whitelisted optimization',
+    body: 'TFOLD-01 and DCE-01 preserve observable semantics, step accounting, and structural verification with reports.',
+    icon: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="4"/>',
+  },
+  {
+    title: 'Differential testing',
+    body: 'The interpreter is the oracle. Native and optimized builds must match it across the 50-case corpus and wire transcripts.',
+    icon: '<path d="M4 7h16"/><path d="M7 4v6M17 4v6"/><path d="M5 14h6v6H5zM13 14h6v6h-6z"/>',
+  },
+  {
+    title: 'Agent-ready wire protocol',
+    body: '`say serve` speaks JSON Lines over stdio with closed envelopes, bounded requests, and transcript-tested responses.',
+    icon: '<path d="M4 6h16v12H4z"/><path d="m8 10 2 2-2 2M13 14h3"/>',
+  },
+];
+
+const sourceSnippet = `<span class="tok-key">define</span> fib <span class="tok-key">with</span> n <span class="tok-key">as</span> <span class="tok-type">integer</span> <span class="tok-key">returning</span> <span class="tok-type">integer</span>:
+    <span class="tok-key">if</span> n <span class="tok-key">is less than</span> <span class="tok-num">2</span>:
+        <span class="tok-key">return</span> n
+    <span class="tok-key">return</span> fib(n - <span class="tok-num">1</span>) + fib(n - <span class="tok-num">2</span>)
+
+<span class="tok-key">say</span> fib(<span class="tok-num">10</span>)`;
+
+const irSnippet = `{
+  <span class="tok-string">"format"</span>: <span class="tok-string">"say-agent-ir"</span>,
+  <span class="tok-string">"version"</span>: <span class="tok-string">"0.1"</span>,
+  <span class="tok-string">"program_id"</span>: <span class="tok-string">"hello-world"</span>,
+  <span class="tok-string">"functions"</span>: [],
+  <span class="tok-string">"entry"</span>: [{
+    <span class="tok-string">"kind"</span>: <span class="tok-string">"say"</span>,
+    <span class="tok-string">"value"</span>: {
+      <span class="tok-string">"kind"</span>: <span class="tok-string">"text_literal"</span>,
+      <span class="tok-string">"value"</span>: <span class="tok-string">"Hello, World!"</span>
+    }
+  }]
+}`;
+
+const terminalSnippet = `<span class="tok-prompt">$</span> say run hello.say
+Hello, World!
+
+<span class="tok-prompt">$</span> say export hello.say
+{<span class="tok-string">"format"</span>:<span class="tok-string">"say-agent-ir"</span>,<span class="tok-string">"version"</span>:<span class="tok-string">"0.1"</span>, …}
+
+<span class="tok-prompt">$</span> say serve
+{<span class="tok-string">"id"</span>:<span class="tok-string">"s1"</span>,<span class="tok-string">"status"</span>:<span class="tok-string">"ok"</span>,<span class="tok-string">"output"</span>:<span class="tok-string">"hi\\n"</span>}`;
+---
+
+<BaseLayout
+  title="SAY — An agent-native systems language"
+  description="SAY is an agent-native systems programming language with simple English-like syntax, a machine-readable Agent IR, and verified native execution."
+>
+  <SiteHeader />
+
+  <main id="main">
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>Two front doors.<br /><span class="accent">One compiler.</span></h1>
+          <p class="hero-lede">
+            Simple English syntax, machine-readable Agent IR, verified native execution.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href={`${base}docs/`}>
+              Read the docs
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14M13 6l6 6-6 6"></path>
+              </svg>
+            </a>
+            <a class="button button-secondary" href={docHref('packaging')}>Install v0.1.0-beta</a>
+          </div>
+
+          <div class="install-strip" aria-label="Linux install command">
+            <span class="install-prompt" aria-hidden="true">$</span>
+            <code>sh say-install-0.1.0-beta.sh</code>
+            <a href={docHref('packaging')} aria-label="See all installers and packages">All platforms</a>
+          </div>
+
+          <div class="hero-meta" aria-label="Project facts">
+            <span>Zig 0.17.1</span>
+            <span>Apache-2.0</span>
+            <span>No AI at runtime</span>
+          </div>
+        </div>
+
+        <div class="hero-art">
+          <div class="hero-orbit" aria-hidden="true"></div>
+          <div class="hero-logo-frame">
+            <Logo class="hero-logo" alt="SAY logo" />
+          </div>
+          <div class="hero-art-note">
+            <span class="note-mark" aria-hidden="true"></span>
+            <span>Human source and agent documents converge on one Typed HIR.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="pipeline">
+      <div class="container">
+        <div class="section-head">
+          <h2>Source and Agent IR meet at Typed HIR.</h2>
+          <p>Write code for people or exchange structured JSON with agents. Both paths share the same checker, interpreter, verifier, optimizer, and native backend.</p>
+        </div>
+
+        <div class="pipeline-grid">
+          <article class="pipeline-card">
+            <div class="card-topline">
+              <span class="mono-tag">source.say</span>
+              <span class="card-kicker">Human front door</span>
+            </div>
+            <pre class="snippet"><code set:html={sourceSnippet}></code></pre>
+          </article>
+
+          <div class="pipeline-center" aria-label="Pipeline convergence">
+            <span class="pipeline-label">Lex, parse, check</span>
+            <div class="pipeline-arrow" aria-hidden="true">
+              <span></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14M13 6l6 6-6 6"></path>
+              </svg>
+            </div>
+            <div class="pipeline-node">
+              <span class="node-label">Typed HIR</span>
+              <span class="node-sub">shared semantic core</span>
+            </div>
+            <div class="pipeline-arrow" aria-hidden="true">
+              <span></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14M13 6l6 6-6 6"></path>
+              </svg>
+            </div>
+            <span class="pipeline-label">Validate, import</span>
+          </article>
+
+          <article class="pipeline-card">
+            <div class="card-topline">
+              <span class="mono-tag">hello.ir.json</span>
+              <span class="card-kicker">Agent front door</span>
+            </div>
+            <pre class="snippet"><code set:html={irSnippet}></code></pre>
+          </article>
+        </div>
+
+        <div class="pipeline-stages" aria-label="Compiler pipeline stages">
+          <div class="stage"><span>01</span><strong>Frontend</strong><em>lexer, parser, AST</em></div>
+          <div class="stage"><span>02</span><strong>Semantics</strong><em>checker, Typed HIR</em></div>
+          <div class="stage"><span>03</span><strong>Execution</strong><em>HIR interpreter</em></div>
+          <div class="stage"><span>04</span><strong>Native</strong><em>ICIR, verify, Zig</em></div>
+          <div class="stage"><span>05</span><strong>Optimize</strong><em>TFOLD-01, DCE-01</em></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="correctness">
+      <div class="container">
+        <div class="section-head">
+          <h2>Correctness is the feature.</h2>
+          <p>Every claim in SAY is backed by a fixture, a differential corpus, or a structural invariant. The same semantics hold from the interpreter to the generated native binary.</p>
+        </div>
+
+        <div class="feature-grid">
+          {features.map((feature) => (
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={feature.icon} />
+              </div>
+              <h3>{feature.title}</h3>
+              <p>{feature.body}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="workflow">
+      <div class="container split-grid">
+        <div class="split-copy">
+          <h2>The whole pipeline, visible.</h2>
+          <p>Run programs with the reference interpreter, export canonical Agent IR, or keep a long-lived JSON Lines session open for agents.</p>
+          <ul class="check-list">
+            <li>Strict UTF-8 loading and a normative indentation algorithm</li>
+            <li>Exact typing, static scope, and effect summaries</li>
+            <li>Sandboxed generated-Zig builds with differential verification</li>
+            <li>Structured diagnostics with stable <code>SAY-*</code> codes and spans</li>
+          </ul>
+          <a class="text-link" href={docHref('architecture/overview')}>
+            Explore the architecture
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14M13 6l6 6-6 6"></path>
+            </svg>
+          </a>
+        </div>
+
+        <div class="terminal-card" aria-label="Example SAY CLI session">
+          <div class="terminal-bar">
+            <span class="terminal-title">terminal</span>
+            <span class="terminal-path">~/say</span>
+          </div>
+          <pre class="terminal-body"><code set:html={terminalSnippet}></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="install">
+      <div class="container">
+        <div class="section-head">
+          <h2>Install v0.1.0-beta.</h2>
+          <p>Static Linux builds for x86_64 and aarch64, native distro packages, Windows installers, and one-line Linux setup.</p>
+        </div>
+
+        <div class="install-grid">
+          <article class="install-card">
+            <div class="install-card-head">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="14" rx="2"></rect>
+                  <path d="M8 21h8M12 18v3"></path>
+                </svg>
+              </div>
+              <h3>Linux</h3>
+            </div>
+            <p>One script selects the right static archive for this machine.</p>
+            <div class="command-box"><code>sh say-install-0.1.0-beta.sh</code></div>
+            <div class="package-row">
+              <span>.deb</span><span>.rpm</span><span>.pkg.tar.zst</span><span>.apk</span>
+            </div>
+          </article>
+
+          <article class="install-card">
+            <div class="install-card-head">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"></path>
+                  <path d="M12 12 4 7M12 12l8-5M12 12v9"></path>
+                </svg>
+              </div>
+              <h3>Arch Linux</h3>
+            </div>
+            <p>Pacman package for Arch Linux and Arch Linux ARM.</p>
+            <div class="command-box"><code>sudo pacman -U say-0.1.0beta-1-x86_64.pkg.tar.zst</code></div>
+            <div class="package-row">
+              <span>x86_64</span><span>aarch64</span>
+            </div>
+          </article>
+
+          <article class="install-card">
+            <div class="install-card-head">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 5h16v14H4z"></path>
+                  <path d="M4 9h16M8 13h3M8 16h5"></path>
+                </svg>
+              </div>
+              <h3>Windows</h3>
+            </div>
+            <p>NSIS setup for x86_64 and aarch64, plus a portable zip.</p>
+            <div class="command-box"><code>say-0.1.0-beta-windows-x86_64-setup.exe</code></div>
+            <div class="package-row">
+              <span>x86_64</span><span>aarch64</span>
+            </div>
+          </article>
+        </div>
+
+        <p class="install-foot">
+          Full commands and package notes live in the
+          <a href={docHref('packaging')}>packaging guide</a>, and every artifact is attached to the
+          <a href={releaseUrl} target="_blank" rel="noreferrer">v0.1.0-beta release</a>.
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="docs">
+      <div class="container">
+        <div class="section-head">
+          <h2>Read the specification.</h2>
+          <p>From the normative language rules to the Agent IR schema, wire protocol, diagnostics catalogue, and release process.</p>
+        </div>
+
+        <div class="docs-cards">
+          {navGroups.map((group) => (
+            <article class="docs-card">
+              <h3>{group.label}</h3>
+              <ul>
+                {group.items.slice(0, 4).map((item) => (
+                  <li>
+                    <a href={docHref(item.slug)}>
+                      <span>{item.title}</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M5 12h14M13 6l6 6-6 6"></path>
+                      </svg>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {group.items.length > 4 && (
+                <a class="card-more" href={`${base}docs/#${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
+                  View all {group.items.length}
+                </a>
+              )}
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="container cta-inner">
+        <div>
+          <h2>Build the next layer with SAY.</h2>
+          <p>Read the source, run the conformance suite, or open an issue on GitHub.</p>
+        </div>
+        <a class="button button-primary" href={repoUrl} target="_blank" rel="noreferrer">
+          View on GitHub
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14M13 6l6 6-6 6"></path>
+          </svg>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <SiteFooter />
+</BaseLayout>
