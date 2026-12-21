@@ -1,0 +1,2 @@
+# The smallest SAY program: print a line of text.
+say "Hello, World!"

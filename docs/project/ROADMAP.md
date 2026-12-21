@@ -175,7 +175,11 @@ current snapshot.
   supplied SAY logo and Crimson Orbit palette, with a responsive landing
   page, all repository docs rendered as pages, client-side search,
   copy-code/TOC interactions, and a GitHub Pages deployment workflow.
-  In progress on `feat/astro-docs-site` (pending review/merge).
+  Merged in PR #53 (layout/example fixes in PR #55/#56), live at
+  `https://01010011-01100001-01111001.github.io/Say/`.
+- **Examples:** five runnable `.say` programs in `examples/` plus a
+  rendered `/examples/` website page with highlighted source, commands,
+  and expected outputs (in progress on `feat/examples-and-site`).
 
 ## Dependency summary
 

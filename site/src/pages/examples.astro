@@ -1,0 +1,164 @@
+---
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import { base, repoUrl } from '../data/nav';
+import { highlightSay } from '../lib/code';
+
+const exampleDefs = [
+  {
+    slug: 'hello',
+    title: 'Hello, World!',
+    file: 'hello.say',
+    summary: 'The smallest SAY program: one statement prints a line of text.',
+    command: 'say run examples/hello.say',
+    output: 'Hello, World!\n',
+    note: '',
+  },
+  {
+    slug: 'fibonacci',
+    title: 'Fibonacci',
+    file: 'fibonacci.say',
+    summary: 'A typed recursive function, a conditional return, and a call from top level.',
+    command: 'say run examples/fibonacci.say',
+    output: 'fib(10) =\n55\n',
+    note: '',
+  },
+  {
+    slug: 'fizzbuzz',
+    title: 'FizzBuzz',
+    file: 'fizzbuzz.say',
+    summary: 'A bounded repeat loop, modulo arithmetic, and nested if/else branches.',
+    command: 'say run examples/fizzbuzz.say',
+    output:
+      '1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n',
+    note: '',
+  },
+  {
+    slug: 'greet',
+    title: 'Greet from stdin',
+    file: 'greet.say',
+    summary: 'Reads one line of text from standard input and combines it with string literals.',
+    command: "printf 'Ada\\n' | say run examples/greet.say",
+    output: 'Hello, Ada!\nWelcome to SAY.\n',
+    note: 'Interactive `say run examples/greet.say` reads stdin until EOF in this beta; piping a line is the standard non-interactive form (streaming input is tracked in issue #54).',
+  },
+  {
+    slug: 'collatz',
+    title: 'Collatz steps',
+    file: 'collatz.say',
+    summary: 'A while loop with arithmetic, parity checks, and conditional updates.',
+    command: 'say run examples/collatz.say',
+    output: 'Collatz steps for 27:\n111\n',
+    note: '',
+  },
+];
+
+const candidates = [
+  path.resolve(process.cwd(), '../examples'),
+  path.resolve(process.cwd(), 'examples'),
+];
+const examplesDir = candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
+
+const examples = exampleDefs.map((definition) => {
+  const source = readFileSync(path.join(examplesDir, definition.file), 'utf8').trimEnd();
+  return {
+    ...definition,
+    source,
+    highlighted: highlightSay(source),
+  };
+});
+---
+
+<BaseLayout
+  title="Examples · SAY"
+  description="Five complete SAY programs: hello world, Fibonacci, FizzBuzz, stdin greeting, and Collatz steps."
+>
+  <SiteHeader />
+
+  <main id="main" class="examples-page">
+    <div class="container">
+      <header class="examples-head">
+        <h1>Five programs to get a feel for SAY.</h1>
+        <p>
+          Small, complete programs that run with the v0.1 interpreter. Copy one, save it as a
+          <code>.say</code> file, and run it with <code>say run</code>.
+        </p>
+        <div class="examples-runbar">
+          <span class="install-prompt" aria-hidden="true">$</span>
+          <code>say run examples/hello.say</code>
+          <a href={`${repoUrl}/tree/main/examples`} target="_blank" rel="noreferrer">Browse examples on GitHub</a>
+        </div>
+      </header>
+
+      <div class="examples-grid">
+        {examples.map((example, index) => (
+          <article class="example-card" id={example.slug}>
+            <div class="example-card-head">
+              <div class="example-title-group">
+                <span class="example-index">{String(index + 1).padStart(2, '0')}</span>
+                <h2>{example.title}</h2>
+              </div>
+              <a
+                class="example-file"
+                href={`${repoUrl}/blob/main/examples/${example.file}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                examples/{example.file}
+              </a>
+            </div>
+            <p class="example-summary">{example.summary}</p>
+
+            <div class="example-body-grid">
+              <div class="example-code-frame">
+                <button type="button" class="copy-button" data-copy-example>Copy</button>
+                <pre class="example-code"><code set:html={example.highlighted}></code></pre>
+              </div>
+
+              <div class="example-side">
+                <div class="example-panel">
+                  <p class="example-panel-label">Run</p>
+                  <div class="command-box"><code>{example.command}</code></div>
+                </div>
+                <div class="example-panel">
+                  <p class="example-panel-label">Output</p>
+                  <pre class="example-output"><code>{example.output}</code></pre>
+                </div>
+              </div>
+            </div>
+
+            {example.note && <p class="example-note">{example.note}</p>}
+          </article>
+        ))}
+      </div>
+
+      <p class="examples-foot">
+        All five files live in <a href={`${repoUrl}/tree/main/examples`} target="_blank" rel="noreferrer">examples/</a>
+        and pass <code>say check</code>. See <a href={`${base}docs/packaging/`}>Installers &amp; packages</a> to get the
+        compiler on Linux, Arch, or Windows.
+      </p>
+    </div>
+  </main>
+
+  <SiteFooter />
+
+  <script>
+    document.querySelectorAll<HTMLButtonElement>('[data-copy-example]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const code = button.nextElementSibling?.textContent ?? '';
+        try {
+          await navigator.clipboard.writeText(code);
+          button.textContent = 'Copied';
+          window.setTimeout(() => {
+            button.textContent = 'Copy';
+          }, 1600);
+        } catch {
+          button.textContent = 'Select';
+        }
+      });
+    });
+  </script>
+</BaseLayout>

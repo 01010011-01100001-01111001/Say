@@ -1,0 +1,14 @@
+# Loops, modulo, and nested conditionals.
+mutable n be 0
+repeat 15 times:
+    set n to n + 1
+    if n % 15 is equal to 0:
+        say "FizzBuzz"
+    else:
+        if n % 3 is equal to 0:
+            say "Fizz"
+        else:
+            if n % 5 is equal to 0:
+                say "Buzz"
+            else:
+                say n

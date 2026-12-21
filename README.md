@@ -35,6 +35,7 @@ used by agent harnesses.
 (tagged from verified `main` commit `ff70760`).
 
 **Documentation site:** https://01010011-01100001-01111001.github.io/Say/
+**Examples:** [examples/](examples/) · [rendered examples page](https://01010011-01100001-01111001.github.io/Say/examples/)
 
 All planned milestones M0–M8 are complete: the v0.1 prototype core is
 beta-ready (`docs/project/BETA-CRITERIA.md`). The Agent IR format
@@ -171,6 +172,7 @@ truth for project state is `docs/project/STATUS.md` and
 - [Packaging and installers](docs/packaging.md)
 - [Online documentation site](https://01010011-01100001-01111001.github.io/Say/)
   (source in [`site/`](site/), deployed to GitHub Pages)
+- [Runnable examples](examples/) · [examples page](https://01010011-01100001-01111001.github.io/Say/examples/)
 - [Execution flows](docs/architecture/execution-flows.md)
 - [Implementation roadmap](docs/architecture/implementation-roadmap.md)
 - [Architecture decision records](docs/architecture/decisions/)

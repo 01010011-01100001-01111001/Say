@@ -1,0 +1,4 @@
+# Read one line from standard input and combine text.
+let name be read text
+say "Hello, " + name + "!"
+say "Welcome to SAY."

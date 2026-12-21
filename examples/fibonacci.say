@@ -1,0 +1,8 @@
+# Recursion and typed functions.
+define fib with n as integer returning integer:
+    if n is less than 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+say "fib(10) ="
+say fib(10)

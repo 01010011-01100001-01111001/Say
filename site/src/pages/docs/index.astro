@@ -2,7 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
-import { docHref, navGroups } from '../../data/nav';
+import { base, docHref, navGroups } from '../../data/nav';
 ---
 
 <BaseLayout
@@ -19,6 +19,17 @@ import { docHref, navGroups } from '../../data/nav';
       </div>
 
       <div class="docs-index-grid">
+        <section class="docs-index-card docs-index-card-wide">
+          <h2>Examples</h2>
+          <ul>
+            <li>
+              <a href={`${base}examples/`}>
+                <strong>Five runnable SAY programs</strong>
+                <span>Hello world, Fibonacci, FizzBuzz, stdin greeting, and Collatz steps with source and expected output.</span>
+              </a>
+            </li>
+          </ul>
+        </section>
         {navGroups.map((group) => {
           const id = group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
           return (
