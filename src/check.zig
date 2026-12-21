@@ -737,6 +737,29 @@ pub fn computeEffects(functions: []*HirFunc) void {
     }
 }
 
+/// Returns true when top-level execution can read standard input, either
+/// directly or through a called function. Used by the CLI to avoid
+/// blocking on stdin for programs that never read input.
+pub fn programReadsInput(program: *const HirProgram) bool {
+    const zero_span = Span{ .start = 0, .end = 0, .line = 0, .column = 0, .end_line = 0, .end_column = 0 };
+    var entry: HirFunc = .{
+        .name = "",
+        .name_span = zero_span,
+        .params = &.{},
+        .return_type = .unit,
+        .body = &.{},
+        .effects = .{},
+        .span = zero_span,
+    };
+    for (program.items) |*item| {
+        switch (item.*) {
+            .statement => |*stmt| walkStmtEffects(&entry, program.functions, stmt),
+            .function => {},
+        }
+    }
+    return entry.effects.reads_input;
+}
+
 /// Semantically checks a parsed program and produces Typed HIR.
 ///
 /// Returns `hir = null` when any diagnostic was emitted (overview §5).
@@ -1104,6 +1127,42 @@ test "effect summaries: pure, printing, input-reading, transitive caller" {
     try std.testing.expect(by_name(hir, "caller").effects.writes_output);
     try std.testing.expect(!by_name(hir, "pure_caller").effects.writes_output);
     try std.testing.expect(!by_name(hir, "pure_caller").effects.reads_input);
+}
+
+test "programReadsInput detects top-level and transitive input reads" {
+    {
+        var unit = try expectCleanCheck(hello_src);
+        defer unit.deinit();
+        try std.testing.expect(!programReadsInput(&unit.checked.hir.?));
+    }
+    {
+        var unit = try expectCleanCheck(fib_src);
+        defer unit.deinit();
+        try std.testing.expect(!programReadsInput(&unit.checked.hir.?));
+    }
+    {
+        var unit = try expectCleanCheck(input_src);
+        defer unit.deinit();
+        try std.testing.expect(programReadsInput(&unit.checked.hir.?));
+    }
+    {
+        // Defined but never called: top-level execution does not read input.
+        var unit = try expectCleanCheck(
+            "define reader returning text:\n    return read text\nsay \"ok\"\n",
+        );
+        defer unit.deinit();
+        try std.testing.expect(!programReadsInput(&unit.checked.hir.?));
+    }
+    {
+        // Top-level call into a transitive reader.
+        var unit = try expectCleanCheck(
+            "define read2 returning text:\n    return read text\n" ++
+                "define relay returning text:\n    return read2()\n" ++
+                "let value be relay()\nsay value\n",
+        );
+        defer unit.deinit();
+        try std.testing.expect(programReadsInput(&unit.checked.hir.?));
+    }
 }
 
 test "forward and mutual references between functions are allowed" {

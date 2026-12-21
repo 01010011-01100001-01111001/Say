@@ -303,7 +303,12 @@ fn cmdRunInterpreted(alloc: Allocator, io: std.Io, path: []const u8, ctx: CliCon
 
     var owned_stdin: ?[]u8 = null;
     const stdin_bytes = ctx.stdin_bytes orelse blk: {
+        if (!check.programReadsInput(&loaded.checked.hir.?)) break :blk "";
         const file = ctx.stdin_file orelse std.Io.File.stdin();
+        if (file.isTty(io) catch false) {
+            try err_w.writeAll("note: this program reads standard input; type input, then press Ctrl+D to end.\n");
+            try err_w.flush();
+        }
         owned_stdin = try readAllStdin(alloc, io, file);
         break :blk owned_stdin.?;
     };
