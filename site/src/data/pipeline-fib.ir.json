@@ -1,0 +1,138 @@
+{
+  "format": "say-agent-ir",
+  "version": "0.1",
+  "program_id": "fib",
+  "functions": [
+    {
+      "body": [
+        {
+          "condition": {
+            "id": "op-000002",
+            "kind": "binary",
+            "left": {
+              "id": "op-000003",
+              "kind": "variable",
+              "result_type": "integer",
+              "symbol": "sym-000001"
+            },
+            "operator": "<",
+            "result_type": "boolean",
+            "right": {
+              "id": "op-000004",
+              "kind": "integer_literal",
+              "result_type": "integer",
+              "value": "2"
+            }
+          },
+          "else": [],
+          "id": "op-000001",
+          "kind": "if",
+          "then": [
+            {
+              "id": "op-000005",
+              "kind": "return",
+              "value": {
+                "id": "op-000006",
+                "kind": "variable",
+                "result_type": "integer",
+                "symbol": "sym-000001"
+              }
+            }
+          ]
+        },
+        {
+          "id": "op-000007",
+          "kind": "return",
+          "value": {
+            "id": "op-000008",
+            "kind": "binary",
+            "left": {
+              "args": [
+                {
+                  "id": "op-000010",
+                  "kind": "binary",
+                  "left": {
+                    "id": "op-000011",
+                    "kind": "variable",
+                    "result_type": "integer",
+                    "symbol": "sym-000001"
+                  },
+                  "operator": "-",
+                  "result_type": "integer",
+                  "right": {
+                    "id": "op-000012",
+                    "kind": "integer_literal",
+                    "result_type": "integer",
+                    "value": "1"
+                  }
+                }
+              ],
+              "function": "fn-000001",
+              "id": "op-000009",
+              "kind": "call",
+              "result_type": "integer"
+            },
+            "operator": "+",
+            "result_type": "integer",
+            "right": {
+              "args": [
+                {
+                  "id": "op-000014",
+                  "kind": "binary",
+                  "left": {
+                    "id": "op-000015",
+                    "kind": "variable",
+                    "result_type": "integer",
+                    "symbol": "sym-000001"
+                  },
+                  "operator": "-",
+                  "result_type": "integer",
+                  "right": {
+                    "id": "op-000016",
+                    "kind": "integer_literal",
+                    "result_type": "integer",
+                    "value": "2"
+                  }
+                }
+              ],
+              "function": "fn-000001",
+              "id": "op-000013",
+              "kind": "call",
+              "result_type": "integer"
+            }
+          }
+        }
+      ],
+      "id": "fn-000001",
+      "name": "fib",
+      "params": [
+        {
+          "name": "n",
+          "symbol": "sym-000001",
+          "type": "integer"
+        }
+      ],
+      "result_type": "integer"
+    }
+  ],
+  "entry": [
+    {
+      "id": "op-000017",
+      "kind": "say",
+      "value": {
+        "args": [
+          {
+            "id": "op-000019",
+            "kind": "integer_literal",
+            "result_type": "integer",
+            "value": "10"
+          }
+        ],
+        "function": "fn-000001",
+        "id": "op-000018",
+        "kind": "call",
+        "result_type": "integer"
+      }
+    }
+  ]
+}

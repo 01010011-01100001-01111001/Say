@@ -617,6 +617,8 @@ svg {
 }
 
 .pipeline-card {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -624,6 +626,21 @@ svg {
   color: var(--text-soft);
   overflow: hidden;
   box-shadow: var(--shadow-card);
+}
+
+.card-note {
+  margin: auto 0 0;
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.card-note code {
+  color: var(--brand-soft);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
 }
 
 .card-topline {
@@ -661,6 +678,13 @@ svg {
 .snippet code,
 .terminal-body code {
   font-family: inherit;
+}
+
+.ir-snippet {
+  max-height: 430px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .tok-key {
@@ -720,6 +744,44 @@ svg {
 .pipeline-arrow svg {
   width: 22px;
   height: 22px;
+}
+
+.pipeline-arrow.flip svg {
+  transform: rotate(180deg);
+}
+
+.section-note {
+  max-width: 880px;
+  margin: 22px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--brand-bright);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+.section-note strong {
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.section-note code {
+  color: var(--brand-soft);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.section-note a {
+  color: var(--brand-soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.section-note a:hover {
+  color: var(--text);
 }
 
 .pipeline-node {
@@ -1831,7 +1893,8 @@ svg {
     width: 100%;
   }
 
-  .pipeline-arrow svg {
+  .pipeline-arrow svg,
+  .pipeline-arrow.flip svg {
     transform: rotate(90deg);
   }
 
