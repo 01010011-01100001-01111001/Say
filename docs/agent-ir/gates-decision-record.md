@@ -2,9 +2,10 @@
 
 Status: **Accepted** — gates G1–G3 are closed by this record together
 with the ADR-0003 amendment in the same change. The Agent IR remains
-labeled experimental (version `0.1`) until the `1.0` criteria are met
-at M3 exit, and M3 implementation starts only after this merges
-(implementation-roadmap M3 entry gates).
+labeled experimental (version `0.1`) until the `1.0` criteria are met;
+they were reviewed at M7 close and remain unmet (see the M7 close-out
+version governance decision below). M3 implementation starts only
+after this merges (implementation-roadmap M3 entry gates).
 
 M2 is complete (checker/Typed HIR PR #8, interpreter PR #9, resource
 accounting PR #10), so Typed HIR — the convergence point both front
@@ -177,6 +178,30 @@ offered (M7), Level 1 bounded-run bindings are stable, at least one
 and old-version documents are either migrated or explicitly rejected
 with a documented path. Until then, `0.1` is the only supported
 version and exporters always emit it.
+
+## M7 close-out version governance decision
+
+At M7 close (PR #46, 2026-12-21), the Agent IR format remains version
+`0.1`; it is **not** bumped to `1.0`. The `1.0` criteria from the
+section above are not all met:
+
+- **Public host API offered — yes:** library host operations
+  (`say.host`), the `say` CLI, and wire protocol `0.1` (`say serve`,
+  W1–W3, PR #44/#45/#46).
+- **Level 1 bounded-run bindings stable — no:** wire `0.1` was
+  implemented in this milestone and remains experimental under the same
+  no-compatibility-promise governance as the document format.
+- **At least one `0.x` minor has usage data reviewed against the §10
+  profile limits — no:** no usage data has been collected and reviewed
+  yet.
+- **Old-version migration or explicit rejection path documented — yes:**
+  unsupported versions are rejected deterministically, and a version
+  bump requires a schema PR with a migration note.
+
+Bumping to `1.0` now would promise compatibility without stable
+bindings or reviewed usage data. `0.1` remains the only supported
+version and exporters always emit it. Revisit at M8 beta criteria once
+binding stability and usage data exist.
 
 ## Not decided here (explicitly deferred)
 

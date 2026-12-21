@@ -11,23 +11,25 @@ predictable execution semantics, and no AI dependency at runtime.
 
 ## Current Milestone
 
-- **Milestone IDs:** M7 (primary) and M8 (started)
-- **Name:** Agent Tooling and Sandboxed Execution (M7); Testing,
-  Benchmarking and Beta Preparation (M8)
-- **Status:** In Progress — M7: CLI (PR #32), host operations +
-  `say explain` (PR #33), hardening (PR #35), wire-API decision
-  (PR #36), wire W1 serve loop (PR #44), wire W2 operations
-  (PR #45); W3 piped golden transcripts implemented on
-  `feat/m7-wire-w3` (pending review/merge), issue #18. M8
-  slices merged: benchmark harness (PR #37), diagnostics catalogue
-  (PR #38), CI parallelization (PR #39), compiler version `0.1.0`
-  (PR #40), fuzz-seed expansion (PR #43). M6 completed (PR #34);
+- **Milestone IDs:** M8 (primary); M7 completed
+- **Name:** Testing, Benchmarking and Beta Preparation (M8)
+- **Status:** In Progress — **M7 complete** (PR #32/#33/#35/#36/#44/
+  #45/#46; issue #18 closed): CLI, host operations + `say explain`,
+  hardening, and wire protocol `say serve` W1–W3. M7 version
+  governance reviewed: Agent IR stays `0.1` (criteria not all met;
+  recorded in `gates-decision-record.md`). M8 slices merged:
+  benchmark harness (PR #37), diagnostics catalogue (PR #38), CI
+  parallelization (PR #39), compiler version `0.1.0` (PR #40),
+  fuzz-seed expansion (PR #43). Remaining: conformance gating,
+  benchmark report, beta criteria report, release checklist, and
+  versioning/documentation policy for beta. M6 completed (PR #34);
   M5 completed (PR #25/#26/#27); M4–M1 completed
   (PR #21/#14/#10/#7 and earlier).
-- **Objective:** Developer/agent-facing surfaces: usable CLI, G3 host
-  operations with permission levels, explainable reports, and bounded
-  sandboxed execution hardening. See
-  `docs/architecture/implementation-roadmap.md` (M6) and ADR-0007.
+- **Objective:** Release readiness beyond the prototype core: full
+  conformance/differential/fuzz suites in CI, diagnostic catalogue
+  finalization, reproducible benchmark methodology with named
+  baselines, and beta criteria/release checklist. See
+  `docs/architecture/implementation-roadmap.md` (M8) and ADR-0007.
 
 ## Completed Work
 
@@ -56,10 +58,12 @@ TFOLD-01 PR #30, DCE-01 PR #31; BRANCH-01 deferred by measurement,
 PR #34). Gates G1–G5 are closed (PR #11, PR #22, PR #29). M7 so far:
 CLI (PR #32), G3 host operations + `say explain` (PR #33), streaming
 native runs + `--json` outputs (PR #35), wire-API decision (PR #36),
-wire W1 (PR #44), wire W2 (PR #45). M8 slices so far: benchmark
-harness (PR #37), diagnostics catalogue (PR #38), parallel CI
-(PR #39), compiler version `0.1.0` (PR #40), fuzz-seed expansion
-(PR #43).
+wire W1 (PR #44), wire W2 (PR #45), wire W3 (PR #46). **M7 is
+complete** (issue #18); version governance remains Agent IR `0.1`
+(M7 close-out decision in `docs/agent-ir/gates-decision-record.md`).
+M8 slices so far: benchmark harness (PR #37), diagnostics catalogue
+(PR #38), parallel CI (PR #39), compiler version `0.1.0` (PR #40),
+fuzz-seed expansion (PR #43).
 
 ## Active Work
 
@@ -85,7 +89,7 @@ harness (PR #37), diagnostics catalogue (PR #38), parallel CI
 | M7 CLI first slice (run/check/build/export/validate) | Hasan Mohamed | `feat/m7-cli` | Completed — merged in PR #32 |
 | M7 host operations (G3 levels) + `say explain` | Hasan Mohamed | `feat/m7-cli` | Completed — merged in PR #33 |
 | M7 hardening (streaming native runs, `--json` outputs) | Hasan Mohamed | `feat/m7-hardening` | Completed — merged in PR #35 |
-| M7 wire-API decision (JSON Lines over stdio) | Hasan Mohamed | `docs/wire-api` | Completed — merged in PR #36 (implementation W1–W3 pending, issue #18) |
+| M7 wire-API decision (JSON Lines over stdio) | Hasan Mohamed | `docs/wire-api` | Completed — merged in PR #36 (implementation W1–W3 merged, issue #18 closed) |
 | M6 BRANCH-01 literal-branch simplification | Hasan Mohamed | `docs/branch01-assessment` | Deferred by measurement — merged in PR #34 (revisit triggers recorded) |
 | M8 benchmark harness (G5 W1–W5 vs B1/B2/B3) | Hasan Mohamed | `feat/bench-harness` | Completed — merged in PR #37 (issue #19) |
 | M8 diagnostics catalogue + coverage tests | Hasan Mohamed | `feat/diagnostics-catalogue` | Completed — merged in PR #38 (issue #19) |
@@ -93,7 +97,9 @@ harness (PR #37), diagnostics catalogue (PR #38), parallel CI
 | Compiler version `0.1.0` | Hasan Mohamed | `chore/version-0.1.0` | Completed — merged in PR #40 (issue #19) |
 | M7 wire W1 (serve loop + envelope + skeleton dispatch) | Hasan Mohamed | `feat/m7-wire` | Completed — merged in PR #44 (issue #18) |
 | M7 wire W2 (operations wired to `say.host`) | Hasan Mohamed | `feat/m7-wire-w2` | Completed — merged in PR #45 (issue #18) |
-| M7 wire W3 (piped golden transcripts through the real binary) | Hasan Mohamed | `feat/m7-wire-w3` | In Progress — implemented, pending review/merge (issue #18) |
+| M7 wire W3 (piped golden transcripts through the real binary) | Hasan Mohamed | `feat/m7-wire-w3` | Completed — merged in PR #46 (issue #18 closed) |
+| M7 close-out (version governance + STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m7-close-out` | In Progress — implemented, pending review/merge (closes issue #18) |
+| M8 conformance gating + beta criteria/release checklist | Unassigned | — | Not Started (issue #19) |
 
 ## Pending Decisions
 
@@ -111,22 +117,23 @@ harness (PR #37), diagnostics catalogue (PR #38), parallel CI
 
 ## Blockers
 
-- **No blocker.** M5 and the M6 whitelist transforms TFOLD-01/DCE-01
-  are merged; BRANCH-01 is deferred by measurement (documented in the
-  G5 record) and does not block M7 CLI work.
+- **No blocker.** M7 is complete. BRANCH-01 stays deferred by
+  measurement (documented in the G5 record). Continuous exploratory
+  fuzzing uses the project mutation runner in CI; issue #20 tracks the
+  upstream Zig 0.17.1 builtin-fuzzer fix only.
 
 ## Next Step
 
-Review/merge wire slice W3 (`feat/m7-wire-w3`: piped stdin/stdout
-golden transcripts through the real `say serve` binary, with fixtures
-in `tests/transcripts/serve/`, a build-wired runner in
-`tests/serve_transcripts.zig`, `zig build wire-transcripts`, and test
-integration; issue #18). Then run the M7 acceptance close-out and move
-to M8 conformance gating and beta criteria. W1 merged in PR #44, W2
-merged in PR #45, the fuzz-seed expansion in PR #43, the version bump
-(PR #40), CI parallelization (PR #39), diagnostics catalogue (PR #38),
-and benchmark harness (PR #37) are merged. BRANCH-01 stays deferred
-per measurement.
+Review/merge the M7 close-out (`docs/m7-close-out`: version-governance
+decision recorded, M7 marked complete, STATUS/ROADMAP/README synced;
+closes issue #18). Then start **M8** (issue #19): bring the full
+conformance/differential/fuzz suites into CI gating, produce the
+benchmark report, beta criteria report, release checklist, and
+versioning/documentation policy for beta. W3 merged in PR #46; W1/W2
+in PR #44/#45, fuzz-seed expansion in PR #43, version bump (PR #40),
+CI parallelization (PR #39), diagnostics catalogue (PR #38), and
+benchmark harness (PR #37) are merged. BRANCH-01 stays deferred per
+measurement.
 Continuous fuzzing runs via the project mutation runner
 (`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
 builtin fuzzer fails in its own harness (corrupted coverage file,
@@ -147,8 +154,9 @@ STATUS/ROADMAP/README synchronized with merges through PR #41.
 Fuzz-seed expansion merged in PR #43 and wire slice W1 merged in
 PR #44. Wire slice W2 merged in PR #45 (`validate`/`run`/`run_source`/
 `export`/`explain` wired to `say.host`; response shapes recorded in
-`wire-api-decision.md`). Wire slice W3 implemented on `feat/m7-wire-w3`
-(piped golden transcripts through the real binary via
-`zig build wire-transcripts` and `zig build test`; pending review/merge;
-issue #18). STATUS/ROADMAP/README and `wire-api-decision.md`
-synchronized with W2/W3 state.
+`wire-api-decision.md`). Wire slice W3 merged in PR #46 (piped golden
+transcripts through the real binary via `zig build wire-transcripts`
+and `zig build test`). **M7 complete** (issue #18 closed); version
+governance recorded in `gates-decision-record.md` (remains `0.1`).
+STATUS/ROADMAP/README and `wire-api-decision.md` synchronized with
+M7 close-out state; M8 conformance gating and beta criteria are next.

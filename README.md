@@ -22,12 +22,13 @@ used by agent harnesses.
 | Gates G1–G3 (Agent IR), G4 (native backend strategy), G5 (cost model) | ✅ closed |
 | M5 — Native backend (generated Zig) | ✅ complete (issue #16 closed) |
 | M6 — Verified optimization (TFOLD-01, DCE-01; BRANCH-01 deferred by measurement) | ✅ complete (issue #17 closed) |
-| M7 — Agent tooling, CLI, sandbox | 🔄 in progress (issue #18) |
+| M7 — Agent tooling, CLI, wire protocol, sandbox | ✅ complete (issue #18 closed) |
 | M8 — Testing, benchmarking, beta | 🔄 in progress (issue #19) |
 
-The Agent IR format is frozen at version `0.1` for implementation but
-remains **experimental** (no compatibility promise) until the `1.0`
-criteria are met at M7; see `docs/agent-ir/gates-decision-record.md`.
+The Agent IR format remains frozen at version `0.1` and
+**experimental** (no compatibility promise); the `1.0` criteria were
+reviewed at M7 close and remain unmet, so `0.1` stays the only
+supported version. See `docs/agent-ir/gates-decision-record.md`.
 
 ## Architecture
 
