@@ -1,0 +1,4 @@
+{"id":"v1","version":"0.1","op":"validate","params":{"document":{"format":"say-agent-ir","version":"0.1","program_id":"hello-world","functions":[],"entry":[{"kind":"say","id":"op-000001","value":{"kind":"text_literal","id":"op-000002","value":"Hello, World!","result_type":"text"}}]}}}
+{"id":"r1","version":"0.1","op":"run","params":{"document":{"format":"say-agent-ir","version":"0.1","program_id":"hello-world","functions":[],"entry":[{"kind":"say","id":"op-000001","value":{"kind":"text_literal","id":"op-000002","value":"Hello, World!","result_type":"text"}}]}}}
+{"id":"s1","version":"0.1","op":"run_source","params":{"source":"say \"hi\"\n"}}
+{"id":"e1","version":"0.1","op":"export","params":{"source":"say 1\n","program_id":"calc","source_id":"main.say"}}

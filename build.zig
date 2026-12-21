@@ -45,9 +45,27 @@ pub fn build(b: *std.Build) void {
     });
     const run_integration_tests = b.addRunArtifact(integration_tests);
 
+    // Piped stdin/stdout golden transcripts through the real `say serve`
+    // binary (Milestone 7, wire slice W3). The runner receives the built
+    // executable path as argv[1].
+    const transcript_exe = b.addExecutable(.{
+        .name = "say-serve-transcripts",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/serve_transcripts.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    const wire_transcripts_cmd = b.addRunArtifact(transcript_exe);
+    wire_transcripts_cmd.addArtifactArg2(exe, .{ .make_absolute = true });
+    wire_transcripts_cmd.setCwd(b.path("."));
+    const wire_transcripts_step = b.step("wire-transcripts", "Run piped golden transcripts through the real say serve binary");
+    wire_transcripts_step.dependOn(&wire_transcripts_cmd.step);
+
     const test_step = b.step("test", "Run all tests");
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
+    test_step.dependOn(&wire_transcripts_cmd.step);
 
     // Mutation fuzz runner (issue #20 workaround for the broken Zig
     // 0.17.1 builtin fuzzer): seeded random mutations of valid SAY

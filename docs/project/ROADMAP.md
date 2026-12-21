@@ -1,6 +1,6 @@
 # SAY Project Roadmap
 
-Last updated: 2026-12-16
+Last updated: 2026-12-21
 
 This is the coordination-level long-term plan. Technical detail and acceptance
 tests live in `docs/architecture/implementation-roadmap.md` (M0–M7), which this
@@ -132,8 +132,9 @@ current snapshot.
 - **Current status:** **In Progress** — CLI merged (PR #32), host
   operations + `say explain` merged (PR #33), hardening merged
   (PR #35), wire-API decision merged (PR #36), wire W1 serve loop
-  merged (PR #44); W2 operations implemented on `feat/m7-wire-w2`
-  (pending review/merge); W3 transcript tests follow (issue #18).
+  merged (PR #44), wire W2 operations merged (PR #45); W3 piped golden
+  transcripts implemented on `feat/m7-wire-w3` (pending review/merge;
+  issue #18).
 
 ## M8 — Testing, Benchmarking and Beta Preparation
 
@@ -151,9 +152,10 @@ current snapshot.
 - **Current status:** **In Progress** — benchmark harness merged
   (PR #37, `docs/benchmarking.md`), diagnostics catalogue merged
   (PR #38), CI parallelization merged (PR #39), compiler version
-  `0.1.0` merged (PR #40; issue #19). Fuzz-seed expansion drafted
-  on `feat/fuzz-seeds` (pending review/merge); conformance gating
-  and beta criteria follow.
+  `0.1.0` merged (PR #40), fuzz-seed expansion merged (PR #43; issue
+  #19). Continuous fuzzing uses the project mutation runner
+  (`zig build fuzz`) in CI while the Zig 0.17.1 builtin fuzzer issue
+  (#20) tracks upstream. Conformance gating and beta criteria follow.
 
 ## Dependency summary
 

@@ -1,0 +1,2 @@
+{"id":"d1","version":"0.1","op":"validate","params":{"document":{}}}
+{"id":"d2","version":"0.1","op":"run_source","params":{"source":"say missing\n"}}

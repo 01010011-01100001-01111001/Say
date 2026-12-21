@@ -1,0 +1,1 @@
+{"id":"t1","status":"runtime_error","error":{"kind":"DivisionByZero","span":{"line":1,"column":7,"end_line":1,"end_column":8,"byte_offset":6,"byte_end":7}},"output":"","usage":{"steps":4,"input_bytes":0,"text_bytes":0,"output_bytes":0,"max_call_depth":0}}
