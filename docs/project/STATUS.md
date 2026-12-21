@@ -26,10 +26,11 @@ predictable execution semantics, and no AI dependency at runtime.
   Agent IR `0.1` (criteria not all met; recorded in
   `gates-decision-record.md`). M6 completed (PR #34); M5 completed
   (PR #25/#26/#27); M4–M1 completed (PR #21/#14/#10/#7 and earlier).
-- **Objective:** Release readiness beyond the prototype core — achieved.
-  Next: execute `docs/project/RELEASE-CHECKLIST.md` for a beta
-  tag/release when desired; future language features require separate
-  proposals/milestones (core §14 deferrals). See
+- **Objective:** Release readiness beyond the prototype core — achieved
+  and released as **`v0.1.0-beta`** (tag/release from verified `main`
+  commit `ff70760`, 2026-12-21; release checklist executed).
+  Next: collect usage data for the Agent IR `1.0` review, or take new
+  feature proposals/milestones (core §14 deferrals). See
   `docs/architecture/implementation-roadmap.md` (M8) and ADR-0007.
 
 ## Completed Work
@@ -108,7 +109,8 @@ place. All planned milestones M0–M8 are done.
 | M7 close-out (version governance + STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m7-close-out` | Completed — merged in PR #47 (issue #18 closed) |
 | M8 conformance gating + beta criteria/release checklist | Hasan Mohamed | `feat/m8-conformance-beta-gate` | Completed — merged in PR #48 (issue #19) |
 | M8 close-out (beta report status + final STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m8-close-out` | Completed — merged in PR #49 (issue #19 closed) |
-| Issue #20 builtin fuzz (test-module optimize propagation, checker/JSON fuzz targets, CI gate, docs) | Hasan Mohamed | `fix/builtin-fuzz` | In Progress — implemented, pending review/merge (closes issue #20) |
+| Issue #20 builtin fuzz (test-module optimize propagation, checker/JSON fuzz targets, CI gate, docs) | Hasan Mohamed | `fix/builtin-fuzz` | Completed — merged in PR #50 (issue #20 closed) |
+| Beta release `v0.1.0-beta` (tag + GitHub release notes, release checklist) | Hasan Mohamed | `v0.1.0-beta` (tag) | Completed — release published from `ff70760`; main CI green across all six jobs |
 
 ## Pending Decisions
 
@@ -137,18 +139,17 @@ place. All planned milestones M0–M8 are done.
 
 ## Next Step
 
-Review/merge `fix/builtin-fuzz` (closes issue #20): build.zig test
-modules now propagate `optimize`; lexer/parser/checker/Agent IR
-`std.testing.fuzz` targets run in CI via
-`zig build -Doptimize=ReleaseSafe --fuzz=5000 test`; README documents
-why ReleaseSafe is required for the Zig 0.17.1 harness. Then execute
-`docs/project/RELEASE-CHECKLIST.md` for a beta tag/release when
-desired; future language features need new proposals/milestones.
-M8 close-out (#49), M8 conformance/beta preparation (#48), and M7
-close-out (#47) merged; M8 slices PR #37/#38/#39/#40/#43 and M7 slices
-PR #32/#33/#35/#36/#44/#45/#46 are merged. BRANCH-01 stays deferred
-per measurement. Both fuzzing gates run in CI (mutation runner 100k;
-builtin ReleaseSafe 5k); no open blocker remains.
+**`v0.1.0-beta` is released** from verified `main` commit `ff70760`
+with release notes; post-merge CI is green across all six jobs and the
+release checklist is complete. There is no active milestone and no
+open issue. Future work: collect usage data for the Agent IR `1.0`
+review and take new feature proposals/milestones (core §14 deferrals).
+M8 close-out (#49), M8 conformance/beta preparation (#48), M7 close-out
+(#47), and the issue #20 builtin-fuzz fix (#50) are merged; M8 slices
+PR #37/#38/#39/#40/#43 and M7 slices PR #32/#33/#35/#36/#44/#45/#46
+are merged. BRANCH-01 stays deferred per measurement. Both fuzzing
+gates run in CI (mutation runner 100k; builtin ReleaseSafe 5k); no
+open blocker remains.
 
 ## Last Updated
 
@@ -179,4 +180,9 @@ prototype core is beta-ready, with release tagging to follow
 `fix/builtin-fuzz`: test-module optimize propagation, checker and
 Agent IR JSON/validator builtin fuzz targets, `fuzz-builtin` CI job
 (`zig build -Doptimize=ReleaseSafe --fuzz=5000 test`), and README
-reproduction/ReleaseSafe documentation; pending review/merge.
+reproduction/ReleaseSafe documentation; merged in PR #50, issue #20
+closed. **`v0.1.0-beta`** tagged and GitHub release published from
+`main` commit `ff70760` (prerelease, release notes, all six CI jobs
+green); release checklist executed. No open issues or active
+milestone; future work is usage-data collection for Agent IR 1.0 and
+new feature proposals.

@@ -25,6 +25,9 @@ used by agent harnesses.
 | M7 — Agent tooling, CLI, wire protocol, sandbox | ✅ complete (issue #18 closed) |
 | M8 — Testing, benchmarking, beta | ✅ complete (issue #19 closed) |
 
+**Current beta release:** [`v0.1.0-beta`](https://github.com/01010011-01100001-01111001/Say/releases/tag/v0.1.0-beta)
+(tagged from verified `main` commit `ff70760`).
+
 All planned milestones M0–M8 are complete: the v0.1 prototype core is
 beta-ready (`docs/project/BETA-CRITERIA.md`). The Agent IR format
 remains frozen at version `0.1` and **experimental** (no compatibility

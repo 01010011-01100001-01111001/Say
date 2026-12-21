@@ -162,7 +162,8 @@ current snapshot.
   lexer/parser/checker/Agent IR targets; issue #20 closes with this
   gate (the Zig 0.17.1 Debug coverage-file bug is avoided by the
   documented ReleaseSafe invocation). All planned milestones M0–M8
-  complete; v0.1 prototype core is beta-ready.
+  complete; v0.1 prototype core is beta-ready and released as
+  `v0.1.0-beta` from `ff70760` (2026-12-21).
 
 ## Dependency summary
 
