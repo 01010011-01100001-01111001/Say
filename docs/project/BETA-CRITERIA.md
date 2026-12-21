@@ -1,9 +1,11 @@
 # SAY Beta Criteria Report (M8)
 
-Status: **PASS (local evidence; CI gate required before merge/tag)**.
+Status: **PASS** — all five CI jobs green on PR #48; merged on `main`
+(merge commit `dca4982`, 2026-12-21). Execute
+`docs/project/RELEASE-CHECKLIST.md` for any published beta tag.
 
-Last evaluated: 2026-12-21 against `main` after M7 completion (PR #46)
-and the M8 conformance/beta-preparation change.
+Last evaluated: 2026-12-21 against `main` after M7 completion (PR #46/
+#47) and the M8 conformance/beta-preparation PR #48.
 
 This report evaluates the M8/beta readiness criteria from issue #19 and
 `docs/project/ROADMAP.md` for the v0.1 prototype core. Beta readiness
@@ -23,7 +25,7 @@ not add language features deferred by core spec §14.
 | B6 | **Benchmark suite and published methodology** | `docs/benchmarking.md` is the M8 benchmark report: workloads W1–W5 against B1 interpreter, B2 generated-Zig native, and B3 hand-written Zig where applicable, with the exact command, repetition protocol, machine/date caveats, and findings. Every performance claim names its baseline and workload; `zig build bench` reproduces it. | PASS |
 | B7 | **Version governance and documentation policy** | `docs/project/VERSIONING.md` states the compiler/CLI, Agent IR, wire, and diagnostic-code policies. M7 close-out recorded that Agent IR remains `0.1` because the `1.0` criteria are not all met (`docs/agent-ir/gates-decision-record.md`). `build.zig.zon`, `src/root.zig`, `say --version`, schema, and wire versions agree on their respective `0.1` lines. | PASS |
 | B8 | **Beta criteria, release checklist, and docs** | This report and `docs/project/RELEASE-CHECKLIST.md` exist; README, STATUS, ROADMAP, ADRs, diagnostics catalogue, wire decision, and benchmarking docs are linked from README. Apache-2.0 license is present; no runtime AI service dependency exists. | PASS |
-| B9 | **No open blocker-severity conformance failures** | CI on `main` after PR #46 is green (Build and test, Mutation fuzz, Differential corpus Debug, Differential smoke). Issue #18 is closed by M7 close-out (PR #47); issue #19 tracks remaining M8 deliverables; issue #20 is an upstream toolchain tracker with an active CI workaround. No open blocker-severity conformance failure is known. | PASS |
+| B9 | **No open blocker-severity conformance failures** | CI on PR #48 is green across all five jobs: Build and test (conformance suite), Mutation fuzz, Differential corpus Debug, Optimizer differential corpus Debug, Differential smoke (ReleaseFast + optimized). Issue #18 closed by M7 close-out (PR #47); issue #19 closes with M8 close-out; issue #20 is an upstream toolchain tracker with an active CI workaround. No open blocker-severity conformance failure is known. | PASS |
 
 ## Verification commands
 
@@ -47,8 +49,9 @@ and every push to `main`.
 
 ## Result and caveats
 
-The v0.1 prototype core meets the beta criteria above. Known
-non-blocking caveats are recorded rather than hidden:
+The v0.1 prototype core meets the beta criteria above; M8 is complete
+and all planned milestones M0–M8 are done. Known non-blocking caveats
+are recorded rather than hidden:
 
 - Agent IR and the wire binding remain version `0.1` and **experimental**
   (no compatibility promise); the `1.0` bump was evaluated and deferred

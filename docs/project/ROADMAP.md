@@ -149,20 +149,21 @@ current snapshot.
 - **Acceptance criteria:** Every diagnostic code has a test; benchmark
   methodology reproducible from the repo; no performance claim without a
   named baseline and workload.
-- **Current status:** **In Progress** — benchmark harness merged
-  (PR #37, `docs/benchmarking.md`), diagnostics catalogue merged
-  (PR #38), CI parallelization merged (PR #39), compiler version
-  `0.1.0` merged (PR #40), fuzz-seed expansion merged (PR #43; issue
-  #19). Continuous fuzzing uses the project mutation runner
-  (`zig build fuzz`) in CI while the Zig 0.17.1 builtin fuzzer issue
-  (#20) tracks upstream. M7 completed (PR #46); remaining: conformance
-  gating, benchmark report, beta criteria report, release checklist,
-  and versioning/documentation policy for beta.
+- **Current status:** **Completed** — benchmark harness and report
+  (PR #37, `docs/benchmarking.md`), diagnostics catalogue frozen for
+  `0.1` (PR #38), CI parallelization (PR #39), compiler version
+  `0.1.0` (PR #40), fuzz-seed expansion (PR #43), conformance gate with
+  full optimizer differential CI plus beta criteria report, release
+  checklist, and versioning policy (PR #48). Issue #19 closed. M7
+  completed (PR #46/#47). Continuous fuzzing uses the project mutation
+  runner (`zig build fuzz`) in CI while the Zig 0.17.1 builtin fuzzer
+  issue (#20) tracks upstream. All planned milestones M0–M8 complete;
+  v0.1 prototype core is beta-ready.
 
 ## Dependency summary
 
 ```text
 Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 ✓ ──► M4 ✓ ──► M5 ✓ (G4)
                                                 │            └──► M6 ✓ (G5)
-                                                └────► M7 ✓ ──► M8
+                                                └────► M7 ✓ ──► M8 ✓
 ```

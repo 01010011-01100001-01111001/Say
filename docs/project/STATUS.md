@@ -11,24 +11,24 @@ predictable execution semantics, and no AI dependency at runtime.
 
 ## Current Milestone
 
-- **Milestone IDs:** M8 (primary); M7 completed
-- **Name:** Testing, Benchmarking and Beta Preparation (M8)
-- **Status:** In Progress — **M7 complete** (PR #32/#33/#35/#36/#44/
-  #45/#46; issue #18 closed): CLI, host operations + `say explain`,
-  hardening, and wire protocol `say serve` W1–W3. M7 version
-  governance reviewed: Agent IR stays `0.1` (criteria not all met;
-  recorded in `gates-decision-record.md`). M8 slices merged:
-  benchmark harness (PR #37), diagnostics catalogue (PR #38), CI
-  parallelization (PR #39), compiler version `0.1.0` (PR #40),
-  fuzz-seed expansion (PR #43). Remaining: conformance gating,
-  benchmark report, beta criteria report, release checklist, and
-  versioning/documentation policy for beta. M6 completed (PR #34);
-  M5 completed (PR #25/#26/#27); M4–M1 completed
-  (PR #21/#14/#10/#7 and earlier).
-- **Objective:** Release readiness beyond the prototype core: full
-  conformance/differential/fuzz suites in CI, diagnostic catalogue
-  finalization, reproducible benchmark methodology with named
-  baselines, and beta criteria/release checklist. See
+- **Milestone IDs:** M0–M8 complete; no active milestone
+- **Name:** Testing, Benchmarking and Beta Preparation (M8) — completed
+  (beta-ready v0.1 prototype core)
+- **Status:** Complete — **M7 complete** (PR #32/#33/#35/#36/#44/#45/
+  #46/#47; issue #18 closed) and **M8 complete** (PR #37/#38/#39/#40/
+  #43/#48; issue #19 closed). M8 delivered the benchmark harness and
+  report (`docs/benchmarking.md`), diagnostics catalogue frozen for
+  `0.1`, CI parallelization, compiler version `0.1.0`, fuzz-seed
+  expansion, the `zig build conformance` gate with full optimizer
+  differential CI, beta criteria report, release checklist, and
+  versioning/documentation policy. M7 version governance remains:
+  Agent IR `0.1` (criteria not all met; recorded in
+  `gates-decision-record.md`). M6 completed (PR #34); M5 completed
+  (PR #25/#26/#27); M4–M1 completed (PR #21/#14/#10/#7 and earlier).
+- **Objective:** Release readiness beyond the prototype core — achieved.
+  Next: execute `docs/project/RELEASE-CHECKLIST.md` for a beta
+  tag/release when desired; future language features require separate
+  proposals/milestones (core §14 deferrals). See
   `docs/architecture/implementation-roadmap.md` (M8) and ADR-0007.
 
 ## Completed Work
@@ -61,9 +61,13 @@ native runs + `--json` outputs (PR #35), wire-API decision (PR #36),
 wire W1 (PR #44), wire W2 (PR #45), wire W3 (PR #46). **M7 is
 complete** (issue #18); version governance remains Agent IR `0.1`
 (M7 close-out decision in `docs/agent-ir/gates-decision-record.md`).
-M8 slices so far: benchmark harness (PR #37), diagnostics catalogue
-(PR #38), parallel CI (PR #39), compiler version `0.1.0` (PR #40),
-fuzz-seed expansion (PR #43).
+**M8 is complete** (issue #19): benchmark harness (PR #37),
+diagnostics catalogue (PR #38), parallel CI (PR #39), compiler version
+`0.1.0` (PR #40), fuzz-seed expansion (PR #43), conformance gate and
+beta preparation reports (PR #48). The M8 beta criteria report
+(`docs/project/BETA-CRITERIA.md`) is PASS; `VERSIONING.md`,
+`RELEASE-CHECKLIST.md`, and the frozen diagnostics catalogue are in
+place. All planned milestones M0–M8 are done.
 
 ## Active Work
 
@@ -98,18 +102,19 @@ fuzz-seed expansion (PR #43).
 | M7 wire W1 (serve loop + envelope + skeleton dispatch) | Hasan Mohamed | `feat/m7-wire` | Completed — merged in PR #44 (issue #18) |
 | M7 wire W2 (operations wired to `say.host`) | Hasan Mohamed | `feat/m7-wire-w2` | Completed — merged in PR #45 (issue #18) |
 | M7 wire W3 (piped golden transcripts through the real binary) | Hasan Mohamed | `feat/m7-wire-w3` | Completed — merged in PR #46 (issue #18 closed) |
-| M7 close-out (version governance + STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m7-close-out` | In Progress — implemented, pending review/merge (closes issue #18) |
-| M8 conformance gating + beta criteria/release checklist | Unassigned | — | Not Started (issue #19) |
+| M7 close-out (version governance + STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m7-close-out` | Completed — merged in PR #47 (issue #18 closed) |
+| M8 conformance gating + beta criteria/release checklist | Hasan Mohamed | `feat/m8-conformance-beta-gate` | Completed — merged in PR #48 (issue #19) |
+| M8 close-out (beta report status + final STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m8-close-out` | In Progress — implemented, pending review/merge (closes issue #19) |
 
 ## Pending Decisions
 
 | Decision | Reference | Due |
 |---|---|---|
-| G1: Agent IR machine-readable schema (AUD-06) | Agent IR design §14; ADR-0003 | Closed — `schema-v0.1.schema.json` + gates record (this branch) |
+| G1: Agent IR machine-readable schema (AUD-06) | Agent IR design §14; ADR-0003 | Closed — `schema-v0.1.schema.json` + gates record (PR #11) |
 | G2: Agent IR identifier stability and merge policy (AUD-07) | Agent IR design §14; ADR-0003 | Closed — caller-id preservation + explicit merge mapping (gates record) |
 | G3: Agent host protocol, permissions, report schema (AUD-11) | Agent IR design §14 | Closed for M3 parts — Level 0/1 permissions + envelopes (gates record); Level 2/report detail remain gated to M5/M6 |
 | G4: Generated-Zig backend safety and isolation (AUD-14) | ADR-0002; overview §8 | Closed by `g4-backend-decision.md` on merge (Strategy A adopted; C11 rejected for M5) |
-| G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Drafted in `g5-cost-model.md`; closes on merge |
+| G5: Performance and optimization cost model (AUD-17) | ADR-0002; ADR-0007 | Closed — `g5-cost-model.md` (PR #29) |
 | Numeric resource-limit profile defaults (accounting model is settled) | Type-system §§8, 10; Agent IR §10 | Confirmed at M2 — `eval.default_limits` (steps 1,000,000; call_depth 1024; input/output 1 MiB; text 16 MiB) |
 | ICIR operation set and effect-summary placement | ADR-0004 | Resolved at M4 (mutable-slot ICIR; ICIR-level effect fixpoint) |
 | Diagnostic per-code catalogue details (taxonomy is settled) | Overview §9 | Consolidated in `docs/diagnostics-catalogue.md` — merged in PR #38; every code has a named emission test |
@@ -117,23 +122,22 @@ fuzz-seed expansion (PR #43).
 
 ## Blockers
 
-- **No blocker.** M7 is complete. BRANCH-01 stays deferred by
-  measurement (documented in the G5 record). Continuous exploratory
-  fuzzing uses the project mutation runner in CI; issue #20 tracks the
-  upstream Zig 0.17.1 builtin-fuzzer fix only.
+- **No blocker.** M0–M8 are complete and the v0.1 prototype core is
+  beta-ready. BRANCH-01 stays deferred by measurement (documented in
+  the G5 record). Continuous exploratory fuzzing uses the project
+  mutation runner in CI; issue #20 tracks the upstream Zig 0.17.1
+  builtin-fuzzer fix only.
 
 ## Next Step
 
-Review/merge the M7 close-out (`docs/m7-close-out`: version-governance
-decision recorded, M7 marked complete, STATUS/ROADMAP/README synced;
-closes issue #18). Then start **M8** (issue #19): bring the full
-conformance/differential/fuzz suites into CI gating, produce the
-benchmark report, beta criteria report, release checklist, and
-versioning/documentation policy for beta. W3 merged in PR #46; W1/W2
-in PR #44/#45, fuzz-seed expansion in PR #43, version bump (PR #40),
-CI parallelization (PR #39), diagnostics catalogue (PR #38), and
-benchmark harness (PR #37) are merged. BRANCH-01 stays deferred per
-measurement.
+Review/merge the M8 close-out (`docs/m8-close-out`: beta report marked
+PASS after CI, M8 marked complete, STATUS/ROADMAP/README synced;
+closes issue #19). Then execute
+`docs/project/RELEASE-CHECKLIST.md` for a beta tag/release when
+desired; future language features need new proposals/milestones.
+M7 close-out (#47) and M8 conformance/beta preparation (#48) merged;
+M8 slices PR #37/#38/#39/#40/#43 and M7 slices PR #32/#33/#35/#36/
+#44/#45/#46 are merged. BRANCH-01 stays deferred per measurement.
 Continuous fuzzing runs via the project mutation runner
 (`zig build fuzz`, wired in CI; issue #20) because the Zig 0.17.1
 builtin fuzzer fails in its own harness (corrupted coverage file,
@@ -159,4 +163,9 @@ transcripts through the real binary via `zig build wire-transcripts`
 and `zig build test`). **M7 complete** (issue #18 closed); version
 governance recorded in `gates-decision-record.md` (remains `0.1`).
 STATUS/ROADMAP/README and `wire-api-decision.md` synchronized with
-M7 close-out state; M8 conformance gating and beta criteria are next.
+M7 close-out state. PR #47 (M7 close-out) and PR #48 (M8 conformance
+gate + beta criteria report, benchmark report, release checklist,
+versioning policy) merged; issue #18 closed and issue #19 closed by
+M8 close-out. All planned milestones M0–M8 complete; v0.1 prototype
+core is beta-ready, with release tagging to follow
+`docs/project/RELEASE-CHECKLIST.md`.

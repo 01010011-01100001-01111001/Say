@@ -23,12 +23,14 @@ used by agent harnesses.
 | M5 — Native backend (generated Zig) | ✅ complete (issue #16 closed) |
 | M6 — Verified optimization (TFOLD-01, DCE-01; BRANCH-01 deferred by measurement) | ✅ complete (issue #17 closed) |
 | M7 — Agent tooling, CLI, wire protocol, sandbox | ✅ complete (issue #18 closed) |
-| M8 — Testing, benchmarking, beta | 🔄 in progress (issue #19) |
+| M8 — Testing, benchmarking, beta | ✅ complete (issue #19 closed) |
 
-The Agent IR format remains frozen at version `0.1` and
-**experimental** (no compatibility promise); the `1.0` criteria were
-reviewed at M7 close and remain unmet, so `0.1` stays the only
-supported version. See `docs/agent-ir/gates-decision-record.md`.
+All planned milestones M0–M8 are complete: the v0.1 prototype core is
+beta-ready (`docs/project/BETA-CRITERIA.md`). The Agent IR format
+remains frozen at version `0.1` and **experimental** (no compatibility
+promise); the `1.0` criteria were reviewed at M7/M8 and remain unmet,
+so `0.1` stays the only supported version. See
+`docs/agent-ir/gates-decision-record.md`.
 
 ## Architecture
 
