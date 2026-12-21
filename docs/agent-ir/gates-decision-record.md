@@ -203,6 +203,16 @@ bindings or reviewed usage data. `0.1` remains the only supported
 version and exporters always emit it. Revisit at M8 beta criteria once
 binding stability and usage data exist.
 
+## M8 beta version review
+
+At M8 close (PR #48, 2026-12-21), the beta criteria report
+(`docs/project/BETA-CRITERIA.md`) confirmed the decision: the wire
+binding is now covered by CI conformance/transcript checks but has no
+stability history or reviewed usage data yet. No `1.0` bump is made;
+`0.1` remains the only supported version for the beta. Revisit after
+real usage data is collected and reviewed against the §10 profile
+limits.
+
 ## Not decided here (explicitly deferred)
 
 - Version governance beyond "bump = schema PR + corpus update":
