@@ -129,12 +129,12 @@ current snapshot.
 - **Acceptance criteria:** CLI golden tests pass; agents can validate, run
   bounded programs, and receive machine-readable diagnostics/reports;
   untrusted documents cannot escape declared limits or I/O mediation.
-- **Current status:** **In Progress** — CLI merged (PR #32), host
-  operations + `say explain` merged (PR #33), hardening merged
-  (PR #35), wire-API decision merged (PR #36), wire W1 serve loop
-  merged (PR #44), wire W2 operations merged (PR #45); W3 piped golden
-  transcripts implemented on `feat/m7-wire-w3` (pending review/merge;
-  issue #18).
+- **Current status:** **Completed** — CLI (PR #32), host operations +
+  `say explain` (PR #33), hardening (PR #35), wire-API decision
+  (PR #36), wire W1 serve loop (PR #44), wire W2 operations (PR #45),
+  wire W3 piped golden transcripts (PR #46). Issue #18 closed. Version
+  governance reviewed at close-out: Agent IR remains `0.1` (`1.0`
+  criteria not all met; recorded in `gates-decision-record.md`).
 
 ## M8 — Testing, Benchmarking and Beta Preparation
 
@@ -155,12 +155,14 @@ current snapshot.
   `0.1.0` merged (PR #40), fuzz-seed expansion merged (PR #43; issue
   #19). Continuous fuzzing uses the project mutation runner
   (`zig build fuzz`) in CI while the Zig 0.17.1 builtin fuzzer issue
-  (#20) tracks upstream. Conformance gating and beta criteria follow.
+  (#20) tracks upstream. M7 completed (PR #46); remaining: conformance
+  gating, benchmark report, beta criteria report, release checklist,
+  and versioning/documentation policy for beta.
 
 ## Dependency summary
 
 ```text
 Bootstrap ✓ ──► M0 ✓ ──► M1 ✓ ──► M2 ✓ ──► M3 ✓ ──► M4 ✓ ──► M5 ✓ (G4)
                                                 │            └──► M6 ✓ (G5)
-                                                └────► M7 ──► M8
+                                                └────► M7 ✓ ──► M8
 ```
