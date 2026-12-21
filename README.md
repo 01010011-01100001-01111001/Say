@@ -92,6 +92,16 @@ var verification = try say.icir.verifyProgram(alloc, &lowered);
 defer verification.deinit(alloc);
 ```
 
+## Installation
+
+Installers and packages are produced by the release workflow for Linux
+(x86_64 and aarch64: generic static tarball + `install.sh`, `.deb`,
+`.rpm`, Arch `.pkg.tar.zst`, Alpine `.apk`, and a remote
+`say-install-<version>.sh`) and Windows (x86_64/aarch64 NSIS setup
+`.exe` and portable `.zip`). See [docs/packaging.md](docs/packaging.md)
+for all asset names, install commands, signature/trust notes, and local
+packaging instructions.
+
 ## Command line
 
 ```sh
@@ -150,6 +160,7 @@ truth for project state is `docs/project/STATUS.md` and
 - [Beta criteria report](docs/project/BETA-CRITERIA.md) ·
   [release checklist](docs/project/RELEASE-CHECKLIST.md) ·
   [versioning policy](docs/project/VERSIONING.md)
+- [Packaging and installers](docs/packaging.md)
 - [Execution flows](docs/architecture/execution-flows.md)
 - [Implementation roadmap](docs/architecture/implementation-roadmap.md)
 - [Architecture decision records](docs/architecture/decisions/)

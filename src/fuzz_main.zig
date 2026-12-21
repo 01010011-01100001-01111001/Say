@@ -178,7 +178,8 @@ fn mutate(rng: *std.Random, seed_text: []const u8, buf: []u8) []const u8 {
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
-    var args = init.minimal.args.iterate();
+    var args = try init.minimal.args.iterateAllocator(gpa);
+    defer args.deinit();
     _ = args.next(); // program name
     const iterations: u64 = if (args.next()) |arg|
         std.fmt.parseInt(u64, arg, 10) catch 100_000

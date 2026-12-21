@@ -59,6 +59,9 @@ the evidence linked in the release PR or tag notes.
 ## 4. Release and cleanup
 
 - [ ] The tag/artifact is created from the verified commit.
+- [ ] The release workflow builds and attaches all platform installers
+      (`docs/packaging.md`) and `SHA256SUMS`; verify checksums and at
+      least the Linux x86_64 binary smoke (`say --version`).
 - [ ] `say --version` reports the expected compiler version; basic
       smoke `say run`, `say validate`, and `say serve` (EOF exit 0)
       succeed from the artifact.

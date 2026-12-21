@@ -159,7 +159,8 @@ pub fn main(init: std.process.Init) !void {
     var reps: usize = 5;
     var native_mode: say.native.OptimizeMode = .release_fast;
     {
-        var args = init.minimal.args.iterate();
+        var args = try init.minimal.args.iterateAllocator(alloc);
+        defer args.deinit();
         _ = args.next();
         while (args.next()) |arg| {
             if (std.mem.eql(u8, arg, "--workload")) {

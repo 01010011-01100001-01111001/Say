@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build assets for (for example v0.1.0-beta)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-assets:
+    name: Build and publish release assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Zig 0.17.1
+        uses: ./.github/actions/setup-zig
+
+      - name: Install packaging tools
+        run: sudo apt-get update && sudo apt-get install -y rpm nsis zstd unzip
+
+      - name: Build installers and packages (all targets)
+        run: python3 scripts/build-installers.py --dist dist --tag "$TAG"
+
+      - name: Verify checksums
+        run: (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mapfile -t assets < <(find dist -maxdepth 1 -type f | sort)
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" -R "$GITHUB_REPOSITORY" --clobber
+          else
+            extra=()
+            case "$TAG" in
+              *-*) extra+=(--prerelease) ;;
+            esac
+            gh release create "$TAG" "${assets[@]}" -R "$GITHUB_REPOSITORY" \
+              --title "SAY $TAG" --generate-notes "${extra[@]}"
+          fi
