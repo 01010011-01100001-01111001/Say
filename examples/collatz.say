@@ -1,0 +1,13 @@
+# A while loop with arithmetic and conditional updates.
+mutable n be 27
+mutable steps be 0
+
+while n is not equal to 1:
+    if n % 2 is equal to 0:
+        set n to n / 2
+    else:
+        set n to 3 * n + 1
+    set steps to steps + 1
+
+say "Collatz steps for 27:"
+say steps
