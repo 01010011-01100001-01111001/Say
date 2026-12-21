@@ -2743,6 +2743,43 @@ test "document limits: size, operation count, text sizes, JSON depth" {
     try expectValCode(deep.items, .limit_exceeded);
 }
 
+test "fuzz Agent IR JSON parser and validator never crash" {
+    return std.testing.fuzz({}, testOneJsonInput, .{});
+}
+
+fn testOneJsonInput(_: void, smith: *std.testing.Smith) !void {
+    @disableInstrumentation();
+    var buf: [512]u8 = undefined;
+    const len = smith.sliceWeightedBytes(&buf, &.{
+        .rangeAtMost(u8, 0x00, 0xff, 1),
+        .rangeAtMost(u8, 'a', 'z', 3),
+        .rangeAtMost(u8, '0', '9', 2),
+        .value(u8, '"', 4),
+        .value(u8, '{', 3),
+        .value(u8, '}', 3),
+        .value(u8, '[', 3),
+        .value(u8, ']', 3),
+        .value(u8, ':', 3),
+        .value(u8, ',', 3),
+        .value(u8, '\\', 2),
+        .value(u8, ' ', 2),
+    });
+    const input = buf[0..len];
+    var outcome = try parseDocument(std.testing.allocator, input);
+    defer outcome.deinit(std.testing.allocator);
+    for (outcome.diagnostics.items) |diag| {
+        try std.testing.expect(diag.span.start <= diag.span.end);
+        try std.testing.expect(diag.span.end <= len);
+    }
+    if (outcome.document) |*doc| {
+        var imported = try importDocument(std.testing.allocator, doc);
+        defer imported.deinit(std.testing.allocator);
+        if (imported.diagnostics.items.len > 0) {
+            try std.testing.expect(imported.hir == null);
+        }
+    }
+}
+
 test "seeded mutations of a valid document never crash the parser/decoder" {
     const alphabet = "abc01\"{}[],:.-+e \\uD8";
     var state: u64 = 0x9E37_79B9_7F4A_7C15;

@@ -21,7 +21,7 @@ not add language features deferred by core spec §14.
 | B2 | **Interpreter-vs-native differential corpus in CI** | `differential-debug` runs `zig build native-diff` over the full current 50-case corpus (source vs native: output, exit code, trap/limit kind, stderr). `differential-smoke` runs the ReleaseFast smoke corpus and the optimized smoke corpus. | PASS |
 | B3 | **Optimizer differential corpus in CI** | `differential-optimized` runs `zig build native-diff -- --optimized` over the full corpus with TFOLD-01/DCE-01 enabled, compared against the HIR interpreter oracle; optimizer unit tests also check preservation, step accounting, and report output. | PASS |
 | B4 | **Diagnostic catalogue finalization** | `docs/diagnostics-catalogue.md` is frozen for format `0.1`; every `SAY-LEX-*`, `SAY-PARSE-*`, `SAY-SEM-*`, `SAY-VAL-*`, `SAY-ICE-*`, and `SAY-WIRE-*` code has a named test asserting its emission. `src/root.zig` now includes `wire.zig` in the normal test run; M8 adds explicit tests for `SAY-WIRE-004` and `SAY-ICE-000`. | PASS |
-| B5 | **Fuzzing consolidated in CI** | `src/fuzz_main.zig` mutation runner (`zig build fuzz -Doptimize=ReleaseSafe -- 100000`) mutates 12 source seeds and 6 exporter-produced Agent IR seeds through lex/parse/check/interpret and strict JSON/schema/validator/interpret; seeded no-crash properties also run in the normal test suite. The Zig 0.17.1 builtin fuzzer limitation remains tracked upstream in issue #20 and is not a conformance blocker. | PASS |
+| B5 | **Fuzzing consolidated in CI** | Two complementary gates run in CI: the project mutation runner (`zig build fuzz -Doptimize=ReleaseSafe -- 100000`) mutates 12 source seeds and 6 exporter-produced Agent IR seeds through lex/parse/check/interpret and strict JSON/schema/validator/interpret; the Zig builtin coverage-guided fuzzer (`zig build -Doptimize=ReleaseSafe --fuzz=5000 test`) fuzzes the `std.testing.fuzz` targets for the lexer, parser, checker, and Agent IR JSON parser/validator. `build.zig` propagates `optimize` to the test modules (required because the Zig 0.17.1 Debug fuzz harness reports `pcs_len was zero`; ReleaseSafe is the supported invocation). Seeded no-crash properties also run in the normal suite. | PASS |
 | B6 | **Benchmark suite and published methodology** | `docs/benchmarking.md` is the M8 benchmark report: workloads W1–W5 against B1 interpreter, B2 generated-Zig native, and B3 hand-written Zig where applicable, with the exact command, repetition protocol, machine/date caveats, and findings. Every performance claim names its baseline and workload; `zig build bench` reproduces it. | PASS |
 | B7 | **Version governance and documentation policy** | `docs/project/VERSIONING.md` states the compiler/CLI, Agent IR, wire, and diagnostic-code policies. M7 close-out recorded that Agent IR remains `0.1` because the `1.0` criteria are not all met (`docs/agent-ir/gates-decision-record.md`). `build.zig.zon`, `src/root.zig`, `say --version`, schema, and wire versions agree on their respective `0.1` lines. | PASS |
 | B8 | **Beta criteria, release checklist, and docs** | This report and `docs/project/RELEASE-CHECKLIST.md` exist; README, STATUS, ROADMAP, ADRs, diagnostics catalogue, wire decision, and benchmarking docs are linked from README. Apache-2.0 license is present; no runtime AI service dependency exists. | PASS |
@@ -36,6 +36,7 @@ zig fmt --check .
 zig build
 zig build conformance
 zig build fuzz -Doptimize=ReleaseSafe -- 100000
+zig build -Doptimize=ReleaseSafe --fuzz=5000 test
 zig build native-diff
 zig build native-diff -- --optimize release-fast --smoke
 zig build native-diff -- --optimized --smoke
@@ -56,8 +57,10 @@ are recorded rather than hidden:
 - Agent IR and the wire binding remain version `0.1` and **experimental**
   (no compatibility promise); the `1.0` bump was evaluated and deferred
   at M7 close-out.
-- Continuous exploratory fuzzing uses the project mutation runner; the
-  Zig 0.17.1 builtin fuzzer failure is tracked in issue #20.
+- Zig 0.17.1's builtin fuzzer fails in Debug mode (`pcs_len was zero`)
+  and works in ReleaseSafe; CI uses the ReleaseSafe invocation, and the
+  project mutation runner remains as the wider deterministic corpus
+  gate.
 - Benchmark numbers are machine- and date-specific; they are
   comparative protocol records, not absolute performance gates.
 - Core spec §14 deferrals (additional text operations, collections,

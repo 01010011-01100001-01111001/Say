@@ -60,7 +60,11 @@ documentation must change with it.
 
 - `README.md` is the entry point: it links the architecture set, the
   current project status/roadmap, the diagnostics catalogue, the wire
-  decision, and the benchmark report.
+  decision, and the benchmark report. The exact local fuzzing commands
+  are documented there: `zig build fuzz -- <iterations>` for the
+  project mutation runner and
+  `zig build -Doptimize=ReleaseSafe --fuzz=<limit> test` for the Zig
+  builtin fuzzer (ReleaseSafe avoids the Zig 0.17.1 Debug harness bug).
 - `docs/project/STATUS.md` is the current-state snapshot and is updated
   in the same PR that changes project state. `docs/project/ROADMAP.md`
   is updated when a milestone's status or scope changes.
