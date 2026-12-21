@@ -3,7 +3,27 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import Logo from '../components/Logo.astro';
+import fibIr from '../data/pipeline-fib.ir.json';
 import { base, docHref, navGroups, releaseUrl, repoUrl } from '../data/nav';
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function highlightJson(text: string): string {
+  return escapeHtml(text).replace(
+    /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\b\d+\b/g,
+    (match, stringToken, colon, literal) => {
+      if (stringToken) {
+        return colon
+          ? `<span class="tok-key">${stringToken}</span>${colon}`
+          : `<span class="tok-string">${stringToken}</span>`;
+      }
+      if (literal) return `<span class="tok-type">${literal}</span>`;
+      return `<span class="tok-num">${match}</span>`;
+    },
+  );
+}
 
 const features = [
   {
@@ -45,19 +65,7 @@ const sourceSnippet = `<span class="tok-key">define</span> fib <span class="tok-
 
 <span class="tok-key">say</span> fib(<span class="tok-num">10</span>)`;
 
-const irSnippet = `{
-  <span class="tok-string">"format"</span>: <span class="tok-string">"say-agent-ir"</span>,
-  <span class="tok-string">"version"</span>: <span class="tok-string">"0.1"</span>,
-  <span class="tok-string">"program_id"</span>: <span class="tok-string">"hello-world"</span>,
-  <span class="tok-string">"functions"</span>: [],
-  <span class="tok-string">"entry"</span>: [{
-    <span class="tok-string">"kind"</span>: <span class="tok-string">"say"</span>,
-    <span class="tok-string">"value"</span>: {
-      <span class="tok-string">"kind"</span>: <span class="tok-string">"text_literal"</span>,
-      <span class="tok-string">"value"</span>: <span class="tok-string">"Hello, World!"</span>
-    }
-  }]
-}`;
+const irSnippet = highlightJson(JSON.stringify(fibIr, null, 2));
 
 const terminalSnippet = `<span class="tok-prompt">$</span> say run hello.say
 Hello, World!
@@ -134,6 +142,10 @@ Hello, World!
               <span class="card-kicker">Human front door</span>
             </div>
             <pre class="snippet"><code set:html={sourceSnippet}></code></pre>
+            <p class="card-note">
+              Same <code>fib</code> program, two representations. Optional spans are omitted in this preview;
+              both import into the same Typed HIR and execute identically.
+            </p>
           </article>
 
           <div class="pipeline-center" aria-label="Pipeline convergence">
@@ -148,7 +160,7 @@ Hello, World!
               <span class="node-label">Typed HIR</span>
               <span class="node-sub">shared semantic core</span>
             </div>
-            <div class="pipeline-arrow" aria-hidden="true">
+            <div class="pipeline-arrow flip" aria-hidden="true">
               <span></span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12h14M13 6l6 6-6 6"></path>
@@ -159,10 +171,10 @@ Hello, World!
 
           <article class="pipeline-card">
             <div class="card-topline">
-              <span class="mono-tag">hello.ir.json</span>
-              <span class="card-kicker">Agent front door</span>
+              <span class="mono-tag">fib.ir.json</span>
+              <span class="card-kicker">Agent front door (scroll)</span>
             </div>
-            <pre class="snippet"><code set:html={irSnippet}></code></pre>
+            <pre class="snippet ir-snippet"><code set:html={irSnippet}></code></pre>
           </article>
         </div>
 
@@ -173,6 +185,14 @@ Hello, World!
           <div class="stage"><span>04</span><strong>Native</strong><em>ICIR, verify, Zig</em></div>
           <div class="stage"><span>05</span><strong>Optimize</strong><em>TFOLD-01, DCE-01</em></div>
         </div>
+
+        <p class="section-note">
+          <strong>v0.1 scope:</strong> closures, generics, concurrency, and user-defined error handling are not in
+          the grammar yet. Agent IR <code>0.1</code> is explicit JSON and remains experimental; large-program
+          ergonomics and context cost are open design questions for future milestones.
+          Read the <a href={docHref('language/core-v0.1')}>v0.1 language scope</a> or the
+          <a href={docHref('agent-ir/gates-decision-record')}>Agent IR gate decisions</a>.
+        </p>
       </div>
     </section>
 
