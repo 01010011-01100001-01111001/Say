@@ -111,6 +111,8 @@ place. All planned milestones M0–M8 are done.
 | M8 close-out (beta report status + final STATUS/ROADMAP/README sync) | Hasan Mohamed | `docs/m8-close-out` | Completed — merged in PR #49 (issue #19 closed) |
 | Issue #20 builtin fuzz (test-module optimize propagation, checker/JSON fuzz targets, CI gate, docs) | Hasan Mohamed | `fix/builtin-fuzz` | Completed — merged in PR #50 (issue #20 closed) |
 | Beta release `v0.1.0-beta` (tag + GitHub release notes, release checklist) | Hasan Mohamed | `v0.1.0-beta` (tag) | Completed — release published from `ff70760`; main CI green across all six jobs |
+| Cross-platform installers (Linux/Arch/Windows packages + release workflow) | Hasan Mohamed | `feat/cross-platform-installers` | Completed — merged in PR #52; release assets attached to `v0.1.0-beta` |
+| Astro documentation site + GitHub Pages deployment (brand logo/theme, search, responsive docs) | Hasan Mohamed | `feat/astro-docs-site` | In Progress — implemented, pending review/merge |
 
 ## Pending Decisions
 
@@ -140,10 +142,14 @@ place. All planned milestones M0–M8 are done.
 ## Next Step
 
 **`v0.1.0-beta` is released** from verified `main` commit `ff70760`
-with release notes; post-merge CI is green across all six jobs and the
-release checklist is complete. There is no active milestone and no
-open issue. Future work: collect usage data for the Agent IR `1.0`
-review and take new feature proposals/milestones (core §14 deferrals).
+with release notes and all platform installers attached (PR #52);
+post-merge CI is green across all six jobs and the release checklist
+is complete. The Astro documentation site (`site/`, brand logo/theme,
+full docs pages, search, responsive layout, GitHub Pages workflow) is
+implemented on `feat/astro-docs-site` pending review/merge. There is
+no active milestone and no open issue. Future work: collect usage data
+for the Agent IR `1.0` review and take new feature
+proposals/milestones (core §14 deferrals).
 M8 close-out (#49), M8 conformance/beta preparation (#48), M7 close-out
 (#47), and the issue #20 builtin-fuzz fix (#50) are merged; M8 slices
 PR #37/#38/#39/#40/#43 and M7 slices PR #32/#33/#35/#36/#44/#45/#46
@@ -183,6 +189,12 @@ Agent IR JSON/validator builtin fuzz targets, `fuzz-builtin` CI job
 reproduction/ReleaseSafe documentation; merged in PR #50, issue #20
 closed. **`v0.1.0-beta`** tagged and GitHub release published from
 `main` commit `ff70760` (prerelease, release notes, all six CI jobs
-green); release checklist executed. No open issues or active
-milestone; future work is usage-data collection for Agent IR 1.0 and
-new feature proposals.
+green); release checklist executed. PR #51 (release record) and PR #52
+(cross-platform installers + release workflow) merged; release workflow
+attached all installers to `v0.1.0-beta`. Astro documentation site
+implemented on `feat/astro-docs-site`: brand logo cropped from the
+provided artwork, Crimson Orbit palette, responsive homepage + 28 docs
+pages, search index/dialog, copy-code/TOC interactions, and GitHub
+Pages deployment workflow; pending review/merge. No open issues or
+active milestone; future work is usage-data collection for Agent IR 1.0
+and new feature proposals.

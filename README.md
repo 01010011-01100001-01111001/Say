@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="https://01010011-01100001-01111001.github.io/Say/">
+    <img src="assets/brand/say-logo.png" alt="SAY logo" width="520">
+  </a>
+</p>
+
 # SAY
 
 A simple, agent-native programming language implemented in Zig (pinned
@@ -27,6 +33,8 @@ used by agent harnesses.
 
 **Current beta release:** [`v0.1.0-beta`](https://github.com/01010011-01100001-01111001/Say/releases/tag/v0.1.0-beta)
 (tagged from verified `main` commit `ff70760`).
+
+**Documentation site:** https://01010011-01100001-01111001.github.io/Say/
 
 All planned milestones M0–M8 are complete: the v0.1 prototype core is
 beta-ready (`docs/project/BETA-CRITERIA.md`). The Agent IR format
@@ -161,6 +169,8 @@ truth for project state is `docs/project/STATUS.md` and
   [release checklist](docs/project/RELEASE-CHECKLIST.md) ·
   [versioning policy](docs/project/VERSIONING.md)
 - [Packaging and installers](docs/packaging.md)
+- [Online documentation site](https://01010011-01100001-01111001.github.io/Say/)
+  (source in [`site/`](site/), deployed to GitHub Pages)
 - [Execution flows](docs/architecture/execution-flows.md)
 - [Implementation roadmap](docs/architecture/implementation-roadmap.md)
 - [Architecture decision records](docs/architecture/decisions/)

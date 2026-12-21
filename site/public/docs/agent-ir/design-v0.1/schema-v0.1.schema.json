@@ -1,0 +1,348 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:say:agent-ir:schema:0.1",
+  "title": "SAY Agent IR document, v0.1",
+  "description": "Closed machine-readable schema for Agent IR documents (design §§3-6). This schema is the G1 artefact: it encodes the envelope, operation kinds, field sets, identifier patterns, and literal forms. Semantic rules that a grammar cannot express (uniqueness, scope, result_type recomputation, unit consumption, loop/return context) remain validator rules per design §8 and are listed in gates-decision-record.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "program_id", "functions", "entry"],
+  "properties": {
+    "format": { "const": "say-agent-ir" },
+    "version": { "const": "0.1" },
+    "program_id": { "$ref": "#/$defs/id" },
+    "source_id": { "type": "string", "minLength": 1 },
+    "functions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/functionDef" }
+    },
+    "entry": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/statement" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "not": {
+        "enum": [
+          "and", "as", "be", "boolean", "break", "continue", "define",
+          "else", "false", "if", "integer", "is", "let", "mutable",
+          "not", "or", "read", "repeat", "returning", "say", "set",
+          "stop", "text", "times", "to", "true", "while", "with"
+        ]
+      }
+    },
+    "typeName": { "enum": ["integer", "boolean", "text"] },
+    "resultType": { "enum": ["integer", "boolean", "text", "unit"] },
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id", "line", "column",
+        "end_line", "end_column", "byte_offset", "byte_end"
+      ],
+      "properties": {
+        "source_id": { "type": "string", "minLength": 1 },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 },
+        "end_column": { "type": "integer", "minimum": 1 },
+        "byte_offset": { "type": "integer", "minimum": 0 },
+        "byte_end": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "statement": {
+      "oneOf": [
+        { "$ref": "#/$defs/stmtLet" },
+        { "$ref": "#/$defs/stmtSet" },
+        { "$ref": "#/$defs/stmtSay" },
+        { "$ref": "#/$defs/stmtExpressionStatement" },
+        { "$ref": "#/$defs/stmtIf" },
+        { "$ref": "#/$defs/stmtWhile" },
+        { "$ref": "#/$defs/stmtRepeat" },
+        { "$ref": "#/$defs/stmtReturn" },
+        { "$ref": "#/$defs/stmtStop" },
+        { "$ref": "#/$defs/stmtBreak" },
+        { "$ref": "#/$defs/stmtContinue" }
+      ]
+    },
+    "stmtLet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "name", "symbol", "mutable", "declared_type", "value"],
+      "properties": {
+        "kind": { "const": "let" },
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "symbol": { "$ref": "#/$defs/id" },
+        "mutable": { "type": "boolean" },
+        "declared_type": {
+          "anyOf": [{ "$ref": "#/$defs/typeName" }, { "type": "null" }]
+        },
+        "value": { "$ref": "#/$defs/expression" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "symbol", "value"],
+      "properties": {
+        "kind": { "const": "set" },
+        "id": { "$ref": "#/$defs/id" },
+        "symbol": { "$ref": "#/$defs/id" },
+        "value": { "$ref": "#/$defs/expression" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtSay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "value"],
+      "properties": {
+        "kind": { "const": "say" },
+        "id": { "$ref": "#/$defs/id" },
+        "value": { "$ref": "#/$defs/expression" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtExpressionStatement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "value"],
+      "properties": {
+        "kind": { "const": "expression_statement" },
+        "id": { "$ref": "#/$defs/id" },
+        "value": { "$ref": "#/$defs/expression" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtIf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "condition", "then", "else"],
+      "properties": {
+        "kind": { "const": "if" },
+        "id": { "$ref": "#/$defs/id" },
+        "condition": { "$ref": "#/$defs/expression" },
+        "then": { "type": "array", "items": { "$ref": "#/$defs/statement" } },
+        "else": { "type": "array", "items": { "$ref": "#/$defs/statement" } },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtWhile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "condition", "body"],
+      "properties": {
+        "kind": { "const": "while" },
+        "id": { "$ref": "#/$defs/id" },
+        "condition": { "$ref": "#/$defs/expression" },
+        "body": { "type": "array", "items": { "$ref": "#/$defs/statement" } },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtRepeat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "count", "body"],
+      "properties": {
+        "kind": { "const": "repeat" },
+        "id": { "$ref": "#/$defs/id" },
+        "count": { "$ref": "#/$defs/expression" },
+        "body": { "type": "array", "items": { "$ref": "#/$defs/statement" } },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtReturn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "value"],
+      "properties": {
+        "kind": { "const": "return" },
+        "id": { "$ref": "#/$defs/id" },
+        "value": { "$ref": "#/$defs/expression" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtStop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "const": "stop" },
+        "id": { "$ref": "#/$defs/id" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtBreak": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "const": "break" },
+        "id": { "$ref": "#/$defs/id" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "stmtContinue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "const": "continue" },
+        "id": { "$ref": "#/$defs/id" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "expression": {
+      "oneOf": [
+        { "$ref": "#/$defs/exprIntegerLiteral" },
+        { "$ref": "#/$defs/exprTextLiteral" },
+        { "$ref": "#/$defs/exprBooleanLiteral" },
+        { "$ref": "#/$defs/exprVariable" },
+        { "$ref": "#/$defs/exprCall" },
+        { "$ref": "#/$defs/exprBinary" },
+        { "$ref": "#/$defs/exprUnary" },
+        { "$ref": "#/$defs/exprReadText" }
+      ]
+    },
+    "exprIntegerLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "value", "result_type"],
+      "properties": {
+        "kind": { "const": "integer_literal" },
+        "id": { "$ref": "#/$defs/id" },
+        "value": { "type": "string", "pattern": "^(0|-?[1-9][0-9]*)$" },
+        "result_type": { "const": "integer" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "exprTextLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "value", "result_type"],
+      "properties": {
+        "kind": { "const": "text_literal" },
+        "id": { "$ref": "#/$defs/id" },
+        "value": { "type": "string" },
+        "result_type": { "const": "text" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "exprBooleanLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "value", "result_type"],
+      "properties": {
+        "kind": { "const": "boolean_literal" },
+        "id": { "$ref": "#/$defs/id" },
+        "value": { "type": "boolean" },
+        "result_type": { "const": "boolean" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "exprVariable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "symbol", "result_type"],
+      "properties": {
+        "kind": { "const": "variable" },
+        "id": { "$ref": "#/$defs/id" },
+        "symbol": { "$ref": "#/$defs/id" },
+        "result_type": { "$ref": "#/$defs/typeName" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "exprCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "function", "args", "result_type"],
+      "properties": {
+        "kind": { "const": "call" },
+        "id": { "$ref": "#/$defs/id" },
+        "function": { "$ref": "#/$defs/id" },
+        "args": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/expression" }
+        },
+        "result_type": { "$ref": "#/$defs/resultType" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "exprBinary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "operator", "left", "right", "result_type"],
+      "properties": {
+        "kind": { "const": "binary" },
+        "id": { "$ref": "#/$defs/id" },
+        "operator": {
+          "enum": ["+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "and", "or"]
+        },
+        "left": { "$ref": "#/$defs/expression" },
+        "right": { "$ref": "#/$defs/expression" },
+        "result_type": { "$ref": "#/$defs/resultType" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "exprUnary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "operator", "operand", "result_type"],
+      "properties": {
+        "kind": { "const": "unary" },
+        "id": { "$ref": "#/$defs/id" },
+        "operator": { "enum": ["-", "not"] },
+        "operand": { "$ref": "#/$defs/expression" },
+        "result_type": { "enum": ["integer", "boolean"] },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "exprReadText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "result_type"],
+      "properties": {
+        "kind": { "const": "read_text" },
+        "id": { "$ref": "#/$defs/id" },
+        "result_type": { "const": "text" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "functionDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "params", "result_type", "body"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "params": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/param" }
+        },
+        "result_type": { "$ref": "#/$defs/resultType" },
+        "body": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/statement" }
+        }
+      }
+    },
+    "param": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["symbol", "name", "type"],
+      "properties": {
+        "symbol": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "type": { "$ref": "#/$defs/typeName" }
+      }
+    }
+  }
+}

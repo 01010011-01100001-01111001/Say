@@ -165,6 +165,18 @@ current snapshot.
   complete; v0.1 prototype core is beta-ready and released as
   `v0.1.0-beta` from `ff70760` (2026-12-21).
 
+## Post-M8 — Distribution and documentation site
+
+- **Cross-platform installers:** PR #52 adds static Linux x86_64/aarch64
+  archives, `.deb`, `.rpm`, Arch `.pkg.tar.zst`, Alpine `.apk`, Windows
+  x86_64/aarch64 NSIS setup and portable zips, `say-install-*.sh`, and a
+  release workflow; assets are attached to `v0.1.0-beta`.
+- **Documentation site:** `site/` is an Astro docs site using the
+  supplied SAY logo and Crimson Orbit palette, with a responsive landing
+  page, all repository docs rendered as pages, client-side search,
+  copy-code/TOC interactions, and a GitHub Pages deployment workflow.
+  In progress on `feat/astro-docs-site` (pending review/merge).
+
 ## Dependency summary
 
 ```text

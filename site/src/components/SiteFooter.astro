@@ -1,0 +1,39 @@
+---
+import Logo from './Logo.astro';
+import { base, docHref, releaseUrl, repoUrl } from '../data/nav';
+---
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href={base} aria-label="SAY home">
+        <Logo class="footer-logo" />
+      </a>
+      <p>Agent-native systems language. Simple English syntax, machine-readable Agent IR, verified native execution.</p>
+      <p class="footer-note">Apache-2.0 license. Zig 0.17.1. No AI at runtime.</p>
+    </div>
+
+    <div class="footer-columns">
+      <div class="footer-col">
+        <p class="footer-heading">Documentation</p>
+        <a href={`${base}docs/`}>All docs</a>
+        <a href={docHref('language/core-v0.1')}>Language spec</a>
+        <a href={docHref('architecture/overview')}>Architecture</a>
+        <a href={docHref('agent-ir/design-v0.1')}>Agent IR</a>
+      </div>
+      <div class="footer-col">
+        <p class="footer-heading">Project</p>
+        <a href={docHref('packaging')}>Installers</a>
+        <a href={docHref('project/BETA-CRITERIA')}>Beta criteria</a>
+        <a href={docHref('project/ROADMAP')}>Roadmap</a>
+        <a href={releaseUrl} target="_blank" rel="noreferrer">v0.1.0-beta release</a>
+      </div>
+      <div class="footer-col">
+        <p class="footer-heading">Source</p>
+        <a href={repoUrl} target="_blank" rel="noreferrer">GitHub repository</a>
+        <a href={`${repoUrl}/blob/main/LICENSE`} target="_blank" rel="noreferrer">Apache-2.0 license</a>
+        <a href={docHref('project/VERSIONING')}>Versioning policy</a>
+      </div>
+    </div>
+  </div>
+</footer>

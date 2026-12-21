@@ -1,0 +1,50 @@
+---
+import '../styles/global.css';
+import { base } from '../data/nav';
+
+interface Props {
+  title: string;
+  description?: string;
+  type?: string;
+  image?: string;
+}
+
+const {
+  title,
+  description = 'SAY is an agent-native systems programming language with simple English-like syntax, a machine-readable Agent IR, and verified native execution.',
+  type = 'website',
+  image = `${base}brand/say-logo.png`,
+} = Astro.props;
+const site = Astro.site ?? new URL('https://01010011-01100001-01111001.github.io');
+const canonical = new URL(Astro.url.pathname, site);
+const ogImage = new URL(image, site);
+---
+
+<!doctype html>
+<html lang="en" data-base={base}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#050407" />
+    <meta property="og:type" content={type} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href={`${base}favicon.png`} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <slot />
+  </body>
+</html>
