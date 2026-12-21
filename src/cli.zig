@@ -251,19 +251,29 @@ fn programIdOf(path: []const u8, alloc: Allocator) ![]const u8 {
     return try cleaned.toOwnedSlice(alloc);
 }
 
+const InternalFailure = enum { lowering, verification };
+
+fn printInternalFailure(err_w: *std.Io.Writer, path: []const u8, failure: InternalFailure) !void {
+    const stage = switch (failure) {
+        .lowering => "lowering",
+        .verification => "verification",
+    };
+    try err_w.print("{s}: error[SAY-ICE-000]: internal {s} failure\n", .{ path, stage });
+}
+
 fn lowerAndVerify(alloc: Allocator, io: std.Io, loaded: *Loaded, path: []const u8, err_w: *std.Io.Writer) !?icir.IcirProgram {
     _ = io;
     var lowered = icir.lowerProgram(alloc, &loaded.checked.hir.?) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidHir => {
-            try err_w.print("{s}: error[SAY-ICE-000]: internal lowering failure\n", .{path});
+            try printInternalFailure(err_w, path, .lowering);
             return null;
         },
     };
     var verification = icir.verifyProgram(alloc, &lowered) catch return error.OutOfMemory;
     defer verification.deinit(alloc);
     if (!verification.ok()) {
-        try err_w.print("{s}: error[SAY-ICE-000]: internal verification failure\n", .{path});
+        try printInternalFailure(err_w, path, .verification);
         lowered.deinit();
         return null;
     }
@@ -868,6 +878,18 @@ test "cli run --json and validate --json emit envelopes" {
         try std.testing.expect(std.mem.indexOf(u8, cap.out.writer.buffered(), "SAY-VAL-") != null);
         try std.testing.expectEqual(@as(usize, 0), cap.err.writer.buffered().len);
     }
+}
+
+test "cli internal failure diagnostics use SAY-ICE-000" {
+    var buf: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer buf.deinit();
+    try printInternalFailure(&buf.writer, "x.say", .lowering);
+    try printInternalFailure(&buf.writer, "x.say", .verification);
+    try std.testing.expectEqualStrings(
+        "x.say: error[SAY-ICE-000]: internal lowering failure\n" ++
+            "x.say: error[SAY-ICE-000]: internal verification failure\n",
+        buf.writer.buffered(),
+    );
 }
 
 test "cli serve answers wire requests until EOF" {

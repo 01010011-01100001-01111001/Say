@@ -739,6 +739,24 @@ fn runServe(input: []const u8) !struct { code: u8, out: []u8 } {
     return .{ .code = code, .out = try writer.toOwnedSlice() };
 }
 
+test "wire catalogue: errorResponse emits SAY-WIRE-001..004" {
+    const codes = [_]struct { code: WireCode, expected: []const u8 }{
+        .{ .code = .invalid_request, .expected = "SAY-WIRE-001" },
+        .{ .code = .request_too_large, .expected = "SAY-WIRE-002" },
+        .{ .code = .unsupported_operation, .expected = "SAY-WIRE-003" },
+        .{ .code = .internal_error, .expected = "SAY-WIRE-004" },
+    };
+    for (codes) |item| {
+        try std.testing.expectEqualStrings(item.expected, item.code.asStr());
+        const resp = try errorResponse(std.testing.allocator, "req-1", item.code, "test");
+        defer std.testing.allocator.free(resp);
+        try std.testing.expect(std.mem.indexOf(u8, resp, item.expected) != null);
+        try std.testing.expect(std.mem.indexOf(u8, resp, "\"id\":\"req-1\"") != null);
+        try std.testing.expect(std.mem.indexOf(u8, resp, "\"status\":\"error\"") != null);
+        try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, resp, "\n"));
+    }
+}
+
 test "wire W1: envelope validation transcripts" {
     // Blank line skipped; compile is always unsupported (003) with id echo.
     {

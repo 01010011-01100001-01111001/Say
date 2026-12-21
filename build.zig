@@ -67,6 +67,13 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_integration_tests.step);
     test_step.dependOn(&wire_transcripts_cmd.step);
 
+    // M8 conformance gate: the full source/Agent IR/optimizer/ICIR/wire
+    // test corpus plus piped transcripts through the real `say serve`.
+    const conformance_step = b.step("conformance", "Run the full conformance suite");
+    conformance_step.dependOn(&run_unit_tests.step);
+    conformance_step.dependOn(&run_integration_tests.step);
+    conformance_step.dependOn(&wire_transcripts_cmd.step);
+
     // Mutation fuzz runner (issue #20 workaround for the broken Zig
     // 0.17.1 builtin fuzzer): seeded random mutations of valid SAY
     // sources and Agent IR documents through the full pipeline.

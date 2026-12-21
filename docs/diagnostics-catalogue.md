@@ -6,14 +6,20 @@ Codes are assigned per phase at the phase's origin milestone and are
 change requiring an ADR amendment. New codes append at the end of
 their phase range.
 
+Catalogue status: **frozen for format version 0.1 at M8** (2026-12-21).
+
 Coverage rule (M8 acceptance): **every code below has a named test
 that asserts its emission** — via `expectParseCode` (parser),
 `expectImportCode` (validator), `expectVerifyCode` (ICIR verifier),
-or direct `code == .tag` assertions in the lexer/checker suites.
-The audit that closed the last gaps (PARSE-003/006/007/009/010/011,
+direct `code == .tag` assertions in the lexer/checker suites, the
+wire catalogue test (envelope error helper + W1/W2/W3 transcripts),
+and the CLI internal-failure test (`SAY-ICE-000`). The audit that
+closed the last gaps (PARSE-003/006/007/009/010/011,
 VAL-012/014/016/017/019/020/021/024/025, ICE-003) is recorded in the
-catalogue PR's test additions; re-running a tag-vs-test-region scan
-over the five phase modules reproduces the zero-gap result.
+catalogue PR's test additions; `src/root.zig` explicitly references
+`wire.zig` in its test block so the wire suite is part of the normal
+`zig build test` run. Re-running a tag-vs-test-region scan over the
+phase modules reproduces the zero-gap result.
 
 Rendering: `path:line:col: error[SAY-XXX-NNN]: message` on stderr for
 CLI commands; structured `{code, phase, severity, message, span}`
@@ -136,11 +142,22 @@ never for user source. The CLI maps lowering/verifier *failures*
 | SAY-ICE-008 | `summary_inconsistent` | Function effect summary inconsistent with blocks |
 | SAY-ICE-009 | `missing_span` | Trapping instruction without a source span |
 
+## SAY-WIRE — wire protocol server (`src/wire.zig`)
+
+Envelope-level errors carry no source span; tests assert the code and
+the compact JSON response shape / correlation id. Decided in
+`docs/agent-ir/wire-api-decision.md`.
+
+| Code | Name | Meaning |
+|---|---|---|
+| SAY-WIRE-001 | `invalid_request` | Malformed JSON, bad envelope, unknown op/field, wrong types, unsupported version, or limit above the server maximum |
+| SAY-WIRE-002 | `request_too_large` | Request line exceeds the byte cap; stream resynchronizes at the next newline |
+| SAY-WIRE-003 | `unsupported_operation` | `compile` is not offered in wire `0.1` |
+| SAY-WIRE-004 | `internal_error` | Unexpected recoverable host failure; the loop continues |
+
 ## Reserved ranges
 
-- `SAY-WIRE-001…004` — decided in `docs/agent-ir/wire-api-decision.md`
-  (invalid request, request too large, unsupported operation,
-  internal error); assigned in code by the W1/W2 implementation.
+- No reserved `SAY-*` ranges remain for v0.1.
 - Runtime kinds (`DivisionByZero`, `StepLimitExceeded`, …) are not
   `SAY-*` codes: they are the §8 vocabulary carried in the `kind` /
   `limit_kind` fields of run envelopes.

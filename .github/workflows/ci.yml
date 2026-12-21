@@ -33,8 +33,8 @@ jobs:
       - name: Build
         run: zig build
 
-      - name: Run tests
-        run: zig build test
+      - name: Run conformance suite
+        run: zig build conformance
 
   fuzz:
     name: Mutation fuzz
@@ -67,6 +67,22 @@ jobs:
 
       - name: Differential corpus - interpreter vs native (Debug)
         run: zig build native-diff
+
+  differential-optimized:
+    name: Optimizer differential corpus (Debug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Zig 0.17.1
+        uses: ./.github/actions/setup-zig
+
+      - name: Differential corpus - optimized interpreter vs native (Debug)
+        run: zig build native-diff -- --optimized
 
   differential-smoke:
     name: Differential smoke (ReleaseFast + optimized)
