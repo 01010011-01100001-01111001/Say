@@ -1,9 +1,14 @@
-# Benchmarking
+# Benchmarking — M8 Benchmark Report and Reproducible Methodology
 
-The executable form of the G5 cost-model protocol
-(`docs/architecture/g5-cost-model.md`): workloads W1–W5 against
-baselines B1 (reference interpreter), B2 (generated-Zig native) and,
-where a fair hand-written equivalent exists, B3 (hand-written Zig).
+Status: **M8 benchmark report** (2026-12-21). This document is both
+the executable form of the G5 cost-model protocol
+(`docs/architecture/g5-cost-model.md`) and the published methodology
+plus measured record: workloads W1–W5 against baselines B1 (reference
+interpreter), B2 (generated-Zig native), and, where a fair
+hand-written equivalent exists, B3 (hand-written Zig). Every
+performance claim below names its baseline and workload; nothing here
+is a gate until a named baseline and workload are reproduced under the
+method in this document.
 
 ## Running
 

@@ -76,4 +76,5 @@ test {
     _ = @import("optimize.zig");
     _ = @import("cli.zig");
     _ = @import("host.zig");
+    _ = @import("wire.zig");
 }

@@ -109,6 +109,7 @@ optimizer (TFOLD-01 + DCE-01) on the native build path.
 ```sh
 zig build            # build the say executable
 zig build test       # unit + integration tests (incl. normative fixture suites)
+zig build conformance  # full conformance gate (tests + wire transcripts)
 zig build wire-transcripts  # piped golden transcripts through the real `say serve`
 zig build fuzz -- 20000   # mutation fuzz runner (seeded; CI runs this bounded)
 zig build native-diff     # interpreter-vs-native differential corpus (Debug)
@@ -134,6 +135,9 @@ truth for project state is `docs/project/STATUS.md` and
   [benchmarking](docs/benchmarking.md) ·
   [diagnostics catalogue](docs/diagnostics-catalogue.md)
 - [Wire API decision (M7)](docs/agent-ir/wire-api-decision.md)
+- [Beta criteria report](docs/project/BETA-CRITERIA.md) ·
+  [release checklist](docs/project/RELEASE-CHECKLIST.md) ·
+  [versioning policy](docs/project/VERSIONING.md)
 - [Execution flows](docs/architecture/execution-flows.md)
 - [Implementation roadmap](docs/architecture/implementation-roadmap.md)
 - [Architecture decision records](docs/architecture/decisions/)
